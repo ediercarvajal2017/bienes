@@ -21,17 +21,29 @@ final class LoteReintegro
         'unificado' => 'Unificado',
     ];
 
+    /**
+     * Tipo de lote (migración 041): el comprobante FO-ADMI-009 se marca en REINTEGRO (lo
+     * recibe la bodega de reintegro) o en TRASLADO (lo recibe quien se escribió en el
+     * traslado: recibe_nombre, recibe_dependencia, recibe_documento). El estado
+     * 'reintegrado' de un lote de traslado se muestra como «Entregado».
+     */
+    public const TIPOS = ['reintegro', 'traslado'];
+
     /** Valor del filtro de categoría para los bienes que no tienen ninguna. */
     public const FILTRO_SIN_CATEGORIA = 'sin-categoria';
     public const NOMBRE_SIN_CATEGORIA = 'Sin categoría';
 
+    /**
+     * @param array{institucion_id: int, fecha: string, destino_texto: ?string, observaciones: ?string, registrado_por: ?int,
+     *     tipo?: string, recibe_nombre?: ?string, recibe_dependencia?: ?string, recibe_documento?: ?string} $datos
+     */
     public static function create(array $datos): int
     {
         $stmt = Database::connection()->prepare(
-            'INSERT INTO lotes_reintegro (institucion_id, fecha, destino_texto, observaciones, registrado_por)
-             VALUES (:institucion_id, :fecha, :destino_texto, :observaciones, :registrado_por)'
+            'INSERT INTO lotes_reintegro (institucion_id, tipo, fecha, destino_texto, observaciones, recibe_nombre, recibe_dependencia, recibe_documento, registrado_por)
+             VALUES (:institucion_id, :tipo, :fecha, :destino_texto, :observaciones, :recibe_nombre, :recibe_dependencia, :recibe_documento, :registrado_por)'
         );
-        $stmt->execute($datos);
+        $stmt->execute($datos + ['tipo' => 'reintegro', 'recibe_nombre' => null, 'recibe_dependencia' => null, 'recibe_documento' => null]);
 
         return (int) Database::connection()->lastInsertId();
     }
@@ -64,9 +76,9 @@ final class LoteReintegro
     ];
 
     /**
-     * @param array{estado?: ?string, categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros
-     *        estado null = todos; categoria = nombre exacto o FILTRO_SIN_CATEGORIA;
-     *        desde/hasta (Y-m-d) sobre la fecha del lote.
+     * @param array{tipo?: string, estado?: ?string, categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros
+     *        tipo: 'reintegro' (por defecto) o 'traslado'; estado null = todos;
+     *        categoria = nombre exacto o FILTRO_SIN_CATEGORIA; desde/hasta (Y-m-d) sobre la fecha del lote.
      */
     public static function listar(?int $institucionId = null, int $pagina = 1, int $porPagina = 50, array $filtros = [], ?string $orden = null, string $dir = 'asc'): array
     {
@@ -113,7 +125,7 @@ final class LoteReintegro
         return $stmt->fetchAll();
     }
 
-    /** @param array{estado?: ?string, categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros */
+    /** @param array{tipo?: string, estado?: ?string, categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros */
     public static function contarListado(?int $institucionId = null, array $filtros = []): int
     {
         [$whereSql, $params] = self::condiciones($institucionId, $filtros);
@@ -128,7 +140,7 @@ final class LoteReintegro
      * Cuántos lotes hay en cada estado (para las pestañas), con los mismos filtros de
      * categoría y fechas que la lista.
      *
-     * @param array{categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros
+     * @param array{tipo?: string, categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros
      * @return array<string, int>
      */
     public static function contarPorEstado(?int $institucionId = null, array $filtros = []): array
@@ -146,10 +158,10 @@ final class LoteReintegro
         return $conteos;
     }
 
-    /** Lotes que todavía no se han entregado (contador del menú). */
-    public static function contarPendientes(?int $institucionId = null): int
+    /** Lotes que todavía no se han entregado (contador del menú), de reintegro o de traslado. */
+    public static function contarPendientes(?int $institucionId = null, string $tipo = 'reintegro'): int
     {
-        return self::contarListado($institucionId, ['estado' => 'pendiente']);
+        return self::contarListado($institucionId, ['tipo' => $tipo, 'estado' => 'pendiente']);
     }
 
     /**
@@ -158,16 +170,17 @@ final class LoteReintegro
      *
      * @return list<string>
      */
-    public static function categoriasUsadas(?int $institucionId = null): array
+    public static function categoriasUsadas(?int $institucionId = null, string $tipo = 'reintegro'): array
     {
         $sql = 'SELECT DISTINCT COALESCE(c.nombre, ?) AS nombre
                 FROM lotes_reintegro l
                 JOIN movimientos m ON m.lote_reintegro_id = l.id
                 JOIN bienes b ON b.id = m.bien_id
-                LEFT JOIN categorias_bienes c ON c.id = b.categoria_id';
-        $params = [self::NOMBRE_SIN_CATEGORIA];
+                LEFT JOIN categorias_bienes c ON c.id = b.categoria_id
+                WHERE l.tipo = ?';
+        $params = [self::NOMBRE_SIN_CATEGORIA, in_array($tipo, self::TIPOS, true) ? $tipo : 'reintegro'];
         if ($institucionId !== null) {
-            $sql .= ' WHERE l.institucion_id = ?';
+            $sql .= ' AND l.institucion_id = ?';
             $params[] = $institucionId;
         }
 
@@ -178,13 +191,14 @@ final class LoteReintegro
     }
 
     /**
-     * @param array{estado?: ?string, categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros
+     * @param array{tipo?: string, estado?: ?string, categoria?: ?string, desde?: ?string, hasta?: ?string} $filtros
      * @return array{0: string, 1: list<mixed>}
      */
     private static function condiciones(?int $institucionId, array $filtros): array
     {
-        $condiciones = [];
-        $params = [];
+        // Las pantallas de reintegro y de traslado no se mezclan: sin tipo, los de reintegro.
+        $condiciones = ['l.tipo = ?'];
+        $params = [in_array($filtros['tipo'] ?? null, self::TIPOS, true) ? $filtros['tipo'] : 'reintegro'];
 
         if ($institucionId !== null) {
             $condiciones[] = 'l.institucion_id = ?';
@@ -216,7 +230,7 @@ final class LoteReintegro
             }
         }
 
-        return [$condiciones === [] ? '' : ' WHERE ' . implode(' AND ', $condiciones), $params];
+        return [' WHERE ' . implode(' AND ', $condiciones), $params];
     }
 
     /**
@@ -378,8 +392,9 @@ final class LoteReintegro
      * Asigna al lote solo los movimientos que todavía NO tienen lote, y devuelve cuántos
      * asignó. Antes reasignaba cualquiera: dos solicitudes simultáneas podían mover los
      * mismos reintegros de un lote a otro. El llamador compara el resultado con lo pedido.
+     * $tipoMovimiento: 'reintegro' o 'traslado_externo' (lote de traslado).
      */
-    public static function asignarMovimientos(int $loteId, array $movimientoIds): int
+    public static function asignarMovimientos(int $loteId, array $movimientoIds, string $tipoMovimiento = 'reintegro'): int
     {
         if (empty($movimientoIds)) {
             return 0;
@@ -388,9 +403,9 @@ final class LoteReintegro
         $placeholders = implode(',', array_fill(0, count($movimientoIds), '?'));
         $stmt = Database::connection()->prepare(
             "UPDATE movimientos SET lote_reintegro_id = ?
-             WHERE id IN ({$placeholders}) AND tipo = 'reintegro' AND lote_reintegro_id IS NULL"
+             WHERE id IN ({$placeholders}) AND tipo = ? AND lote_reintegro_id IS NULL"
         );
-        $stmt->execute(array_merge([$loteId], $movimientoIds));
+        $stmt->execute([$loteId, ...$movimientoIds, $tipoMovimiento === 'traslado_externo' ? 'traslado_externo' : 'reintegro']);
 
         return $stmt->rowCount();
     }
@@ -436,8 +451,8 @@ final class LoteReintegro
 
     /**
      * Bienes del lote que la Alcaldía ya debía descargar de la cartera (App\Services\VerificacionCartera):
-     * los que siguen reintegrados y cuyo último reintegro es el de este lote (uno reactivado, o
-     * reintegrado otra vez en otro lote, ya no le toca a este). Sin el renglón de la cartera de
+     * los que siguen fuera (reintegrados o trasladados) y cuya última salida es la de este lote
+     * (uno reactivado, o que salió otra vez en otro lote, ya no le toca a este). Sin el renglón de la cartera de
      * una placa con unidades: cuentan sus unidades, no el renglón.
      *
      * @return list<array{id: int, codigo_identificacion: string, lote: ?string, descripcion: string, fecha_reintegro: string}>
@@ -448,8 +463,8 @@ final class LoteReintegro
             'SELECT b.id, b.codigo_identificacion, b.lote, b.descripcion, m.fecha AS fecha_reintegro
              FROM movimientos m
              JOIN bienes b ON b.id = m.bien_id
-             WHERE m.lote_reintegro_id = ? AND m.tipo = "reintegro" AND b.estado = "reintegrado"
-               AND m.id = (SELECT MAX(m2.id) FROM movimientos m2 WHERE m2.bien_id = b.id AND m2.tipo = "reintegro")
+             WHERE m.lote_reintegro_id = ? AND m.tipo IN ("reintegro", "traslado_externo") AND b.estado IN ("reintegrado", "trasladado")
+               AND m.id = (SELECT MAX(m2.id) FROM movimientos m2 WHERE m2.bien_id = b.id AND m2.tipo IN ("reintegro", "traslado_externo"))
                AND NOT (b.lote IS NULL AND EXISTS (SELECT 1 FROM bienes u WHERE u.institucion_id = b.institucion_id AND u.lote = b.codigo_identificacion))
              ORDER BY b.codigo_identificacion, b.id'
         );
@@ -478,7 +493,7 @@ final class LoteReintegro
         $stmt = $pdo->prepare(
             "SELECT m.id, m.lote_reintegro_id FROM movimientos m
              JOIN lotes_reintegro l ON l.id = m.lote_reintegro_id
-             WHERE m.bien_id = ? AND m.tipo = 'reintegro' AND l.estado = 'pendiente'
+             WHERE m.bien_id = ? AND m.tipo IN ('reintegro', 'traslado_externo') AND l.estado = 'pendiente'
              ORDER BY m.id"
         );
         $stmt->execute([$bienId]);
@@ -494,7 +509,7 @@ final class LoteReintegro
         }
 
         $retirado = [];
-        $quitar = $pdo->prepare("UPDATE movimientos SET lote_reintegro_id = NULL WHERE id = ? AND tipo = 'reintegro'");
+        $quitar = $pdo->prepare("UPDATE movimientos SET lote_reintegro_id = NULL WHERE id = ? AND tipo IN ('reintegro', 'traslado_externo')");
         foreach ($movimientos as $m) {
             $loteId = (int) $m['lote_reintegro_id'];
             if (($lotes[$loteId]['estado'] ?? null) !== 'pendiente') {

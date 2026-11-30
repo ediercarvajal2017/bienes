@@ -127,7 +127,31 @@
     </details>
 
     <details class="border rounded p-3 bg-body">
-        <summary class="fw-semibold">6. Reportes y cartera</summary>
+        <summary class="fw-semibold">6. Traslados a otra entidad (FO-ADMI-009 marcado en TRASLADO)</summary>
+        <div class="mt-2 small">
+            <p class="mb-2">Un traslado entrega bienes de la cartera del colegio a otra entidad: otro colegio, o una
+                dependencia o un funcionario de la Alcaldía. No es lo mismo que cambiar un bien de espacio dentro del
+                colegio (eso se hace en su ficha).</p>
+            <ol class="mb-0 ps-3">
+                <li>En <strong>Bienes &gt; Acciones &gt; Trasladar a otra entidad</strong> escribe <strong>quién recibe</strong>
+                    (nombre, dependencia y documento), la fecha y, si quieres, una observación. Ejemplo: María Pérez,
+                    I.E. San José, 43123456.</li>
+                <li>Marca los bienes (o escanea su QR) y pulsa <strong>Trasladar</strong>. Quedan
+                    <strong>Trasladados</strong>: salen de su espacio y ya no cuentan en la cartera del colegio.</li>
+                <li>MIA arma el <strong>lote de traslado</strong> y abre su detalle: descarga el comprobante FO-ADMI-009,
+                    que sale con la X en <strong>TRASLADO</strong> y con quien recibe.</li>
+                <li>Para una placa con muchas unidades iguales (ej. 10 de las 178 sillas) usa
+                    <strong>Trasladar por cantidad</strong>: eliges cuántas salen de cada ubicación.</li>
+                <li>Cuando entregues los bienes, en <strong>Lotes de traslado</strong> márcalo como
+                    <strong>entregado</strong> (fecha y nota opcional).</li>
+                <li>Si un bien vuelve, el rector lo <strong>reactiva</strong> desde su ficha; si su lote no se había
+                    entregado, sale de ese lote.</li>
+            </ol>
+        </div>
+    </details>
+
+    <details class="border rounded p-3 bg-body">
+        <summary class="fw-semibold">7. Reportes y cartera</summary>
         <div class="mt-2 small">
             <ol class="mb-0 ps-3">
                 <li>Entra a <strong>Reportes</strong> para descargar la cartera de bienes, los reintegros
@@ -155,7 +179,7 @@
     </details>
 
     <details class="border rounded p-3 bg-body">
-        <summary class="fw-semibold">7. Formatos de reintegro, de plaqueteo y facturas</summary>
+        <summary class="fw-semibold">8. Formatos de reintegro, de plaqueteo y facturas</summary>
         <div class="mt-2 small">
             <p class="mb-1">
                 Estas tres secciones del menú son una biblioteca de evidencia: sirven para archivar en el sistema
@@ -174,7 +198,7 @@
     </details>
 
     <details class="border rounded p-3 bg-body">
-        <summary class="fw-semibold">8. Lo que no puedes hacer</summary>
+        <summary class="fw-semibold">9. Lo que no puedes hacer</summary>
         <div class="mt-2 small">
             <ul class="mb-0 ps-3">
                 <li><strong>Usuarios:</strong> puedes verlos en el listado, pero no crearlos, editarlos ni

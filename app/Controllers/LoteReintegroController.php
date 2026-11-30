@@ -25,12 +25,54 @@ use App\Services\ReporteService;
  * Lotes de reintegro: agrupan reintegros ya registrados para entregarlos a la Alcaldía
  * con el comprobante FO-ADMI-009 (Excel). Cada lote pasa de "pendiente" a "reintegrado"
  * cuando el usuario confirma la entrega. Las URL siguen bajo /reintegros/lotes.
+ *
+ * Los lotes de traslado a otra entidad (lotes_reintegro.tipo = 'traslado', los crea
+ * TrasladoService) usan las mismas pantallas bajo /traslados/lotes: su estado
+ * 'reintegrado' se lee «Entregado» y no se unifican (cada uno tiene su receptor).
  */
 final class LoteReintegroController
 {
     private const POR_PAGINA_DEFECTO = 50;
     private const OPCIONES_POR_PAGINA = [10, 25, 50, 100, 0];
     private const PESTANAS = ['pendiente', 'reintegrado', 'unificado', 'todos'];
+
+    /** 'reintegro' (/reintegros/lotes) o 'traslado' (/traslados/lotes), según la ruta. */
+    private string $tipo = 'reintegro';
+
+    public function trasladosLotes(): void
+    {
+        $this->tipo = 'traslado';
+        $this->lotes();
+    }
+
+    public function trasladoDetalle(string $id): void
+    {
+        $this->tipo = 'traslado';
+        $this->loteDetalle($id);
+    }
+
+    public function trasladoFormato(string $id): void
+    {
+        $this->tipo = 'traslado';
+        $this->loteFormato($id);
+    }
+
+    public function trasladosMarcarEntregados(): void
+    {
+        $this->tipo = 'traslado';
+        $this->marcarReintegrados();
+    }
+
+    public function trasladoReabrir(string $id): void
+    {
+        $this->tipo = 'traslado';
+        $this->reabrir($id);
+    }
+
+    private function base(): string
+    {
+        return $this->tipo === 'traslado' ? '/traslados/lotes' : '/reintegros/lotes';
+    }
 
     public function lotes(): void
     {
@@ -48,6 +90,7 @@ final class LoteReintegroController
             'desde' => FechaMovimiento::esValida($desde) ? $desde : null,
             'hasta' => FechaMovimiento::esValida($hasta) ? $hasta : null,
         ];
+        $filtrosComunes = ['tipo' => $this->tipo] + $filtrosComunes;
         $filtros = ['estado' => $pestana === 'todos' ? null : $pestana] + $filtrosComunes;
 
         $pagina = max(1, (int) ($_GET['pagina'] ?? 1));
@@ -58,18 +101,20 @@ final class LoteReintegroController
         $total = LoteReintegro::contarListado($institucionId, $filtros);
 
         View::layout('partials/layout', 'reintegros/lotes', [
-            'title' => 'Lotes de reintegro',
+            'title' => $this->tipo === 'traslado' ? 'Lotes de traslado' : 'Lotes de reintegro',
+            'tipo' => $this->tipo,
             'lotes' => LoteReintegro::listar($institucionId, $pagina, $porPagina, $filtros, ...\App\Helpers\OrdenListado::desdeConsulta(LoteReintegro::ORDENES)),
             'pestana' => $pestana,
             'filtros' => $filtrosComunes,
             'conteos' => LoteReintegro::contarPorEstado($institucionId, $filtrosComunes),
-            'categorias' => LoteReintegro::categoriasUsadas($institucionId),
+            'categorias' => LoteReintegro::categoriasUsadas($institucionId, $this->tipo),
             'pagina' => $pagina,
             'porPagina' => $porPagina,
             'opcionesPorPagina' => self::OPCIONES_POR_PAGINA,
             'total' => $total,
             'totalPaginas' => Paginador::totalPaginas($total, $porPagina),
-            'pendientesDeLote' => Movimiento::contarPendientesDeLote($institucionId),
+            // Reintegros sueltos por agrupar (un traslado nunca queda sin lote).
+            'pendientesDeLote' => $this->tipo === 'traslado' ? 0 : Movimiento::contarPendientesDeLote($institucionId),
         ]);
     }
 
@@ -82,7 +127,7 @@ final class LoteReintegroController
         $categorias = array_unique(array_map(static fn (array $b): string => (string) ($b['categoria_nombre'] ?? ''), $bienes));
 
         View::layout('partials/layout', 'reintegros/lote_detalle', [
-            'title' => 'Lote de reintegro',
+            'title' => $this->tipo === 'traslado' ? 'Lote de traslado' : 'Lote de reintegro',
             'lote' => $lote,
             'bienes' => $bienes,
             // Un lote pendiente con varias categorías se puede separar (un lote por categoría).
@@ -166,7 +211,7 @@ final class LoteReintegroController
         if ($lote['estado'] === 'unificado') {
             Aviso::enviar(Aviso::error('No se descargó el comprobante', 'Este lote se unificó: sus bienes están ahora en los lotes nuevos.',
                 'Abre los lotes nuevos (aparecen en este detalle) y descarga el comprobante de cada uno.'));
-            header('Location: ' . Url::to('/reintegros/lotes/' . $id));
+            header('Location: ' . Url::to($this->base() . '/' . $id));
             exit;
         }
 
@@ -175,14 +220,14 @@ final class LoteReintegroController
             Aviso::enviar(Aviso::error('No se descargó el comprobante', 'El comprobante oficial lleva la firma del rector, y la institución no tiene un rector activo.',
                 'Registra o activa en Usuarios un usuario con rol Rector y vuelve a descargarlo.',
                 Auth::esSuperusuario() || Auth::tienePermiso('usuarios.ver') ? Aviso::accion('Ir a Usuarios', '/usuarios') : null));
-            header('Location: ' . Url::to('/reintegros/lotes/' . $id));
+            header('Location: ' . Url::to($this->base() . '/' . $id));
             exit;
         }
 
         $bienes = LoteReintegro::bienesDe((int) $id);
         ReporteService::enviarXlsx(
             ReporteService::comprobanteReintegroLote($lote, $bienes, $rector),
-            'comprobante_reintegro_lote_' . $id
+            ($this->tipo === 'traslado' ? 'comprobante_traslado_lote_' : 'comprobante_reintegro_lote_') . $id
         );
     }
 
@@ -201,9 +246,10 @@ final class LoteReintegroController
         $nota = (string) $request->input('nota');
 
         try {
-            $marcados = LoteReintegroService::marcarReintegrados($loteIds, $fecha, $nota);
-            Aviso::enviar(Aviso::exito($marcados === 1 ? 'Lote marcado como reintegrado.' : "{$marcados} lotes marcados como reintegrados.",
-                'Ya no aparecen entre los pendientes; los encuentras en la pestaña «Reintegrados».'));
+            $marcados = LoteReintegroService::marcarReintegrados($loteIds, $fecha, $nota, $this->tipo);
+            $como = $this->tipo === 'traslado' ? 'entregado' : 'reintegrado';
+            Aviso::enviar(Aviso::exito($marcados === 1 ? "Lote marcado como {$como}." : "{$marcados} lotes marcados como {$como}s.",
+                'Ya no aparecen entre los pendientes; los encuentras en la pestaña «' . ucfirst($como) . 's».'));
         } catch (\Throwable $e) {
             Aviso::enviar(Aviso::desdeExcepcion($e, 'No se marcaron los lotes', 'Revisa los lotes marcados y la fecha de entrega y vuelve a intentarlo.'));
         }
@@ -226,12 +272,13 @@ final class LoteReintegroController
         }
 
         $request = new Request();
-        $volverA = '/reintegros/lotes/' . (int) $id;
+        $volverA = $this->base() . '/' . (int) $id;
         Csrf::verificarORedirigir($request, $volverA);
 
         try {
             LoteReintegroService::reabrir((int) $id, (string) $request->input('motivo'));
-            Aviso::enviar(Aviso::exito('El lote volvió a quedar pendiente.', 'Corrige lo que haga falta y vuelve a marcarlo como reintegrado cuando lo entregues.'));
+            Aviso::enviar(Aviso::exito('El lote volvió a quedar pendiente.', 'Corrige lo que haga falta y vuelve a marcarlo como '
+                . ($this->tipo === 'traslado' ? 'entregado' : 'reintegrado') . ' cuando lo entregues.'));
         } catch (\Throwable $e) {
             Aviso::enviar(Aviso::desdeExcepcion($e, 'No se reabrió el lote', 'Revisa el motivo y vuelve a intentarlo.'));
         }
@@ -321,6 +368,14 @@ final class LoteReintegroController
             View::render('errors/403');
             exit;
         }
+
+        // Un lote de traslado se abre bajo /traslados/lotes y uno de reintegro bajo
+        // /reintegros/lotes: con la URL del otro tipo, no existe.
+        if (($lote['tipo'] ?? 'reintegro') !== $this->tipo) {
+            http_response_code(404);
+            View::render('errors/404');
+            exit;
+        }
     }
 
     /**
@@ -343,11 +398,13 @@ final class LoteReintegroController
 
     /**
      * A dónde volver después de marcar: a la lista (conservando los filtros) o al detalle
-     * del lote. Solo rutas de /reintegros/lotes, nunca una URL externa.
+     * del lote. Solo rutas de /reintegros/lotes (o /traslados/lotes), nunca una URL externa.
      */
     private function volverA(string $volver): string
     {
-        return preg_match('#^/reintegros/lotes(/\d+)?(\?[A-Za-z0-9_=&%+\-.\[\]]*)?$#', $volver) === 1 ? $volver : '/reintegros/lotes';
+        $base = preg_quote($this->base(), '#');
+
+        return preg_match('#^' . $base . '(/\d+)?(\?[A-Za-z0-9_=&%+\-.\[\]]*)?$#', $volver) === 1 ? $volver : $this->base();
     }
 
 }

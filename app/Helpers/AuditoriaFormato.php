@@ -66,6 +66,7 @@ final class AuditoriaFormato
     private const ESTADOS_BIEN = [
         'activo' => 'Activo',
         'reintegrado' => 'Reintegrado',
+        'trasladado' => 'Trasladado',
         'en_reparacion' => 'En reparación',
         'dado_de_baja' => 'Dado de baja',
         // Estados de un lote de reintegro ('reintegrado' ya está arriba).

@@ -7,12 +7,24 @@ use App\Core\View;
 use App\Helpers\AyudaCampo;
 
 $viejo ??= [];
+// La misma lista sirve para reintegrar (/reintegros) y para trasladar a otra entidad
+// (/traslados): el traslado pide quién recibe y arma su lote en el mismo paso.
+$modo ??= 'reintegro';
+$esTraslado = $modo === 'traslado';
+$base = $esTraslado ? '/traslados' : '/reintegros';
+$iconoAccion = $esTraslado ? 'traslado' : 'reintegro';
+$textoBoton = $esTraslado ? 'Trasladar' : 'Reintegro';
 ?>
 <?php ob_start(); ?>
     <?= ui('boton', ['texto' => 'Volver', 'icono' => 'volver', 'tamano' => 'sm', 'url' => Url::to('/bienes')]) ?>
-    <?= ui('menu_acciones', ['opciones' => \App\Helpers\AccionesBienes::opciones(), 'actual' => 'reintegrar']) ?>
+    <?= ui('menu_acciones', ['opciones' => \App\Helpers\AccionesBienes::opciones(), 'actual' => $esTraslado ? 'trasladar' : 'reintegrar']) ?>
+<?php if ($esTraslado): ?>
+<?= ui('encabezado_pagina', ['titulo' => 'Trasladar a otra entidad', 'icono' => 'traslado', 'ayuda' => AyudaCampo::boton('traslados'), 'acciones' => (string) ob_get_clean()]) ?>
+<p class="text-muted small">Elige los bienes que se entregan a otro colegio, o a una dependencia o un funcionario de la Alcaldía, y escribe quién los recibe. MIA arma el lote de traslado con su comprobante. ¿Un código con varias unidades (alta masiva)? <a href="<?= Url::to('/traslados/unidades') ?>">Trasladar por cantidad</a>.</p>
+<?php else: ?>
 <?= ui('encabezado_pagina', ['titulo' => 'Reintegrar bienes', 'icono' => 'reintegro', 'ayuda' => AyudaCampo::boton('reintegros'), 'acciones' => (string) ob_get_clean()]) ?>
 <p class="text-muted small">Selecciona uno o varios bienes asignados y regístralos como reintegrados. ¿Un código con varias unidades (alta masiva)? <a href="<?= Url::to('/reintegros/unidades') ?>">Reintegrar por cantidad</a>.</p>
+<?php endif; ?>
 
 <?php if (Auth::esSuperusuario()): ?>
     <div class="mb-3 contenedor-sm">
@@ -28,7 +40,7 @@ $viejo ??= [];
     </div>
     <script>
     document.getElementById('selectorInstitucion').addEventListener('change', function () {
-        window.location = <?= json_encode(Url::to('/reintegros')) ?> + (this.value ? '?institucion=' + encodeURIComponent(this.value) : '');
+        window.location = <?= json_encode(Url::to($base)) ?> + (this.value ? '?institucion=' + encodeURIComponent(this.value) : '');
     });
     </script>
 <?php endif; ?>
@@ -36,33 +48,46 @@ $viejo ??= [];
 <?php if ($institucionId === null): ?>
     <p class="text-muted">Selecciona una institución para continuar.</p>
 <?php elseif ($total === 0 && $q === '' && !$soloSeleccionados): ?>
-    <p class="text-muted">No hay bienes pendientes de reintegro en esta institución.</p>
+    <p class="text-muted"><?= $esTraslado ? 'No hay bienes asignados que se puedan trasladar en esta institución.' : 'No hay bienes pendientes de reintegro en esta institución.' ?></p>
 <?php else: ?>
 
-    <form method="post" action="<?= Url::to('/reintegros') ?>" id="formReintegro">
+    <form method="post" action="<?= Url::to($base) ?>" id="formReintegro">
         <?= Csrf::field() ?>
         <input type="hidden" name="institucion_id" value="<?= $institucionId ?>">
 
         <div class="card mb-3 contenedor-md">
             <div class="card-body py-3">
-                <h2 class="h6 mb-3">Datos del reintegro</h2>
+                <h2 class="h6 mb-3"><?= $esTraslado ? 'Quién recibe y fecha del traslado' : 'Datos del reintegro' ?></h2>
 
+                <?php if ($esTraslado): ?>
+                    <?php View::render('partials/campos_receptor', ['viejo' => $viejo]); ?>
+                <?php endif; ?>
                 <div class="row g-3">
+                    <?php if (!$esTraslado): ?>
                     <div class="col-md-6">
                         <?= AyudaCampo::etiqueta('campo-destino-texto', 'Destino', 'reintegro_destino', true) ?>
                         <input id="campo-destino-texto" type="text" name="destino_texto" class="form-control form-control-sm<?= clase_invalido('destino_texto') ?>" placeholder="Ej. Almacén institucional" required maxlength="200"
                                value="<?= htmlspecialchars($viejo['destino_texto'] ?? '', ENT_QUOTES) ?>">
                         <?= error_campo('destino_texto') ?>
                     </div>
+                    <?php endif; ?>
                     <div class="col-md-6">
-                        <?= AyudaCampo::etiqueta('campo-fecha', 'Fecha del reintegro', 'reintegro_fecha', true) ?>
+                        <?php if ($esTraslado): ?>
+                            <?= AyudaCampo::etiqueta('campo-fecha', 'Fecha del traslado', 'traslado_fecha', true) ?>
+                        <?php else: ?>
+                            <?= AyudaCampo::etiqueta('campo-fecha', 'Fecha del reintegro', 'reintegro_fecha', true) ?>
+                        <?php endif; ?>
                         <input id="campo-fecha" type="date" min="<?= \App\Helpers\FechaMovimiento::MINIMA ?>" max="<?= \App\Helpers\FechaMovimiento::hoy() ?>" name="fecha" class="form-control form-control-sm<?= clase_invalido('fecha') ?>" value="<?= htmlspecialchars($viejo['fecha'] ?? date('Y-m-d'), ENT_QUOTES) ?>" required>
                         <?= error_campo('fecha') ?>
                     </div>
                 </div>
 
                 <div class="mt-3">
-                    <?= AyudaCampo::etiqueta('campo-observaciones', 'Observaciones (opcional, aplica a todos)', 'reintegro_observaciones') ?>
+                    <?php if ($esTraslado): ?>
+                        <?= AyudaCampo::etiqueta('campo-observaciones', 'Observaciones (opcional, van en el comprobante)', 'traslado_observaciones') ?>
+                    <?php else: ?>
+                        <?= AyudaCampo::etiqueta('campo-observaciones', 'Observaciones (opcional, aplica a todos)', 'reintegro_observaciones') ?>
+                    <?php endif; ?>
                     <input id="campo-observaciones" type="text" name="observaciones" class="form-control form-control-sm<?= clase_invalido('observaciones') ?>" maxlength="500" value="<?= htmlspecialchars($viejo['observaciones'] ?? '', ENT_QUOTES) ?>">
                     <?= error_campo('observaciones') ?>
                 </div>
@@ -77,7 +102,7 @@ $viejo ??= [];
         if ($soloSeleccionados) {
             $queryBase['seleccionados'] = implode(',', $idsSeleccionados);
         }
-        $urlBasePaginacion = Url::to('/reintegros') . '?' . http_build_query($queryBase);
+        $urlBasePaginacion = Url::to($base) . '?' . http_build_query($queryBase);
         ?>
 
         <h2 class="h6 mb-2 d-flex align-items-center gap-1 flex-wrap">
@@ -127,7 +152,7 @@ $viejo ??= [];
                 </div>
             </div>
             <button type="submit" class="btn btn-primary btn-sm boton-reintegrar" disabled>
-                <?= icono('reintegro', 'me-1') ?>Reintegro (<span class="contador-seleccionados">0</span>)
+                <?= icono($iconoAccion, 'me-1') ?><?= $textoBoton ?> (<span class="contador-seleccionados">0</span>)
             </button>
         </div>
 
@@ -200,7 +225,7 @@ $viejo ??= [];
         ]); ?>
 
         <button type="submit" class="btn btn-primary mt-2 boton-reintegrar" disabled>
-            <?= icono('reintegro', 'me-1') ?>Reintegro (<span class="contador-seleccionados">0</span>)
+            <?= icono($iconoAccion, 'me-1') ?><?= $textoBoton ?> (<span class="contador-seleccionados">0</span>)
         </button>
     </form>
 
@@ -215,7 +240,7 @@ $viejo ??= [];
         // La seleccion se guarda en sessionStorage (por institucion) para que sobreviva
         // al cambiar de pagina o buscar — solo se pierde si el usuario la desmarca a mano
         // o vacia la seleccion, nunca por la sola navegacion entre paginas.
-        const claveAlmacenamiento = 'sigebi_reintegro_seleccion_' + <?= json_encode((string) $institucionId) ?>;
+        const claveAlmacenamiento = <?= json_encode($esTraslado ? 'sigebi_traslado_seleccion_' : 'sigebi_reintegro_seleccion_') ?> + <?= json_encode((string) $institucionId) ?>;
 
         function leerSeleccion() {
             try {
@@ -341,7 +366,10 @@ $viejo ??= [];
                 e.preventDefault();
                 return;
             }
-            if (!window.miaConfirmarEnvio(e, { mensaje: '¿Reintegrar ' + total + ' bien(es)? Saldrán de su espacio y quedarán listos para el lote de reintegro.', boton: 'Reintegrar' })) {
+            const textos = <?= json_encode($esTraslado
+                ? ['antes' => '¿Trasladar ', 'despues' => ' bien(es) a otra entidad? Saldrán de su espacio y de la institución, y MIA armará el lote de traslado con su comprobante.', 'boton' => 'Trasladar']
+                : ['antes' => '¿Reintegrar ', 'despues' => ' bien(es)? Saldrán de su espacio y quedarán listos para el lote de reintegro.', 'boton' => 'Reintegrar'], JSON_UNESCAPED_UNICODE) ?>;
+            if (!window.miaConfirmarEnvio(e, { mensaje: textos.antes + total + textos.despues, boton: textos.boton })) {
                 return;
             }
 
@@ -394,7 +422,7 @@ $viejo ??= [];
                 procesando = true;
 
                 try {
-                    const url = <?= json_encode(Url::to('/reintegros/buscar-qr')) ?>
+                    const url = <?= json_encode(Url::to($base . '/buscar-qr')) ?>
                         + '?token=' + encodeURIComponent(textoDecodificado)
                         + '&institucion=' + encodeURIComponent(<?= json_encode((string) $institucionId) ?>);
                     const respuesta = await fetch(url);

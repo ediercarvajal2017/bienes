@@ -28,6 +28,7 @@ $urlBasePaginacion = Url::to('/bienes') . (!empty($parametrosPaginacion) ? '?' .
 $etiquetasEstado = [
     'activo' => 'Activo',
     'reintegrado' => 'Reintegrado',
+    'trasladado' => 'Trasladado',
     'en_reparacion' => 'En reparación',
     'dado_de_baja' => 'Dado de baja',
 ];
@@ -288,6 +289,7 @@ $alcanceDescarga = array_filter([
                 <td class="small" data-label="Estado">
                     <?= (int) $l['activos'] ?> activas
                     <?php if ((int) $l['reintegrados'] > 0): ?> · <?= (int) $l['reintegrados'] ?> reintegradas<?php endif; ?>
+                    <?php if ((int) $l['trasladados'] > 0): ?> · <?= (int) $l['trasladados'] ?> trasladadas<?php endif; ?>
                     <?php if ((int) $l['en_reparacion'] > 0): ?> · <?= (int) $l['en_reparacion'] ?> en reparación<?php endif; ?>
                     <?php if ((int) $l['dados_de_baja'] > 0): ?> · <?= (int) $l['dados_de_baja'] ?> dadas de baja<?php endif; ?>
                 </td>

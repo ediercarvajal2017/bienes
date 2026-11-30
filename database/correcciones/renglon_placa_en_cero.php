@@ -64,7 +64,7 @@ foreach ($renglones as $r) {
         echo "  {$donde}\n      hoy:     \"{$b['descripcion']}\" · " . $pesos((float) $b['valor']) . " · {$b['estado']}\n"
             . "      debería: \"{$c['descripcion']}\" · " . $pesos($c['valor']) . " · {$c['estado']}\n";
     }
-    if ($c['quedan'] === 0 && $c['reintegradas'] === 0 && in_array($b['estado'], ['activo', 'en_reparacion'], true)) {
+    if ($c['quedan'] === 0 && $c['reintegradas'] + $c['trasladadas'] === 0 && in_array($b['estado'], ['activo', 'en_reparacion'], true)) {
         $revisar[] = "  {$donde}: no queda ninguna unidad en cartera y ninguna se reintegró (pasaron a \"Sin cartera\")";
     } elseif ($c['quedan'] > 0 && $b['estado'] === 'reintegrado' && $c['reintegroPropio']) {
         $revisar[] = "  {$donde}: quedan {$c['quedan']} en cartera pero el renglón se reintegró aparte (tiene su propio reintegro)";

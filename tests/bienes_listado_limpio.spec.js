@@ -40,7 +40,7 @@ test('sin filtros: ni bodegas, ni selectores, ni descarga a la vista', async ({ 
     await expect(pagina.locator('.menu-acciones .dropdown-header')).toHaveCount(0);
     await expect(pagina.locator('.menu-acciones .dropdown-item')).toHaveText([
         'Alta masiva idéntica', 'Carga masiva de bienes', 'Asignar bienes', 'Reintegrar bienes', 'Reintegrar por cantidad',
-        'Generar QR masivo', 'Buscar por foto', 'Descargar cartera en Excel',
+        'Trasladar a otra entidad', 'Trasladar por cantidad', 'Generar QR masivo', 'Buscar por foto', 'Descargar cartera en Excel',
     ]);
     await pagina.context().close();
 });

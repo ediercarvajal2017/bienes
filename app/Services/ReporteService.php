@@ -146,18 +146,18 @@ final class ReporteService
 
     /**
      * Hoja "Cartera por placa": una fila por código (los de varias unidades, como la placa
-     * 200033042 con 178 sillas, en una sola fila) con lo que queda en cartera, lo reintegrado
-     * y lo dado de baja. Al reintegrar unidades, la cantidad en cartera de su placa baja.
+     * 200033042 con 178 sillas, en una sola fila) con lo que queda en cartera, lo reintegrado,
+     * lo trasladado a otra entidad y lo dado de baja. Al reintegrar unidades, la cantidad en cartera de su placa baja.
      */
     private static function hojaCarteraPorPlaca(ExcelPorFlujo $libro, ?int $institucionId): void
     {
         $conInstitucion = $institucionId === null;
-        $encabezados = ['Placa', 'Descripción', 'Marca', 'Categoría', 'Cantidad en cartera', 'Reintegradas', 'Dadas de baja', 'Valor unitario', 'Valor en cartera'];
+        $encabezados = ['Placa', 'Descripción', 'Marca', 'Categoría', 'Cantidad en cartera', 'Reintegradas', 'Trasladadas', 'Dadas de baja', 'Valor unitario', 'Valor en cartera'];
 
         $filas = [];
         foreach (Bien::carteraPorPlaca($institucionId) as $p) {
             $valores = [(string) $p['placa'], $p['descripcion'], $p['marca'] ?? null, $p['categoria_nombre'] ?? null,
-                (int) $p['en_cartera'], (int) $p['reintegradas'], (int) $p['dadas_de_baja'], (float) $p['valor_unitario'], (float) $p['valor_en_cartera']];
+                (int) $p['en_cartera'], (int) $p['reintegradas'], (int) $p['trasladadas'], (int) $p['dadas_de_baja'], (float) $p['valor_unitario'], (float) $p['valor_en_cartera']];
             $filas[] = $conInstitucion ? [$p['institucion_nombre'], ...$valores] : $valores;
         }
 
@@ -452,6 +452,9 @@ final class ReporteService
 
     private static function dibujarComprobanteReintegro(Worksheet $sheet, array $lote, array $bienes, array $rector): void
     {
+        // Lote de traslado a otra entidad (migración 041): X en TRASLADO y recibe quien se
+        // escribió en el traslado. Lote de reintegro: X en REINTEGRO y recibe la bodega.
+        $esTraslado = ($lote['tipo'] ?? 'reintegro') === 'traslado';
         foreach (['A', 'B'] as $columna) {
             $sheet->getColumnDimension($columna)->setWidth(11);
         }
@@ -484,9 +487,9 @@ final class ReporteService
         $sheet->mergeCells('A6:A7')->setCellValue('A6', 'COMPROBANTE');
         $sheet->mergeCells('B6:C7');
         $sheet->mergeCells('D6:D7')->setCellValue('D6', ' TRASLADO');
-        $sheet->mergeCells('E6:E7');
+        $sheet->mergeCells('E6:E7')->setCellValue('E6', $esTraslado ? 'X' : '');
         $sheet->mergeCells('F6:F7')->setCellValue('F6', 'REINTEGRO');
-        $sheet->mergeCells('G6:G7')->setCellValue('G6', 'X');
+        $sheet->mergeCells('G6:G7')->setCellValue('G6', $esTraslado ? '' : 'X');
         $sheet->mergeCells('H6:H7')->setCellValue('H6', 'FECHA');
         $sheet->setCellValue('I6', 'DÍA');
         $sheet->setCellValue('J6', 'MES');
@@ -505,14 +508,17 @@ final class ReporteService
         $sheet->mergeCells('D9:G10')->setCellValue('D9', $lote['institucion_nombre']);
         $sheet->mergeCells('H9:K10')->setCellValueExplicit('H9', $rector['documento'], DataType::TYPE_STRING);
 
-        // Responsable que recibe: la bodega de reintegro, dato fijo que no depende
-        // de la institución.
+        // Responsable que recibe: en un reintegro, la bodega de reintegro (dato fijo que no
+        // depende de la institución); en un traslado, quien se escribió al registrarlo.
+        $recibe = $esTraslado
+            ? [(string) ($lote['recibe_nombre'] ?? ''), (string) ($lote['recibe_dependencia'] ?? ''), (string) ($lote['recibe_documento'] ?? '')]
+            : [self::REINTEGRO_BODEGA_NOMBRE, self::REINTEGRO_BODEGA_DEPENDENCIA, self::REINTEGRO_BODEGA_DOCUMENTO];
         $sheet->mergeCells('A11:C11')->setCellValue('A11', 'RESPONSABLE QUE RECIBE');
         $sheet->mergeCells('D11:G11')->setCellValue('D11', 'DEPENDENCIA');
         $sheet->mergeCells('H11:K11')->setCellValue('H11', 'DOC. DE IDENTIDAD');
-        $sheet->mergeCells('A12:C13')->setCellValue('A12', self::REINTEGRO_BODEGA_NOMBRE);
-        $sheet->mergeCells('D12:G13')->setCellValue('D12', self::REINTEGRO_BODEGA_DEPENDENCIA);
-        $sheet->mergeCells('H12:K13')->setCellValueExplicit('H12', self::REINTEGRO_BODEGA_DOCUMENTO, DataType::TYPE_STRING);
+        $sheet->mergeCells('A12:C13')->setCellValue('A12', $recibe[0]);
+        $sheet->mergeCells('D12:G13')->setCellValue('D12', $recibe[1]);
+        $sheet->mergeCells('H12:K13')->setCellValueExplicit('H12', $recibe[2], DataType::TYPE_STRING);
 
         $sheet->mergeCells('A14:B14')->setCellValue('A14', 'PLACA');
         $sheet->setCellValue('C14', 'CANT.');
@@ -536,7 +542,9 @@ final class ReporteService
         }
 
         $sheet->setCellValue('A23', 'Observaciones:');
-        $observaciones = trim(($lote['observaciones'] ?? '') . (!empty($lote['destino_texto']) ? ' Destino: ' . $lote['destino_texto'] : ''));
+        $observaciones = $esTraslado
+            ? trim(($lote['destino_texto'] ?? '') . (!empty($lote['destino_texto']) && !empty($lote['observaciones']) ? '. ' : '') . ($lote['observaciones'] ?? ''))
+            : trim(($lote['observaciones'] ?? '') . (!empty($lote['destino_texto']) ? ' Destino: ' . $lote['destino_texto'] : ''));
         $sheet->mergeCells('B23:K23')->setCellValue('B23', $observaciones);
         $sheet->mergeCells('A24:K24');
 
@@ -554,6 +562,9 @@ final class ReporteService
         $sheet->mergeCells('B28:C28')->setCellValueExplicit('B28', $rector['documento'], DataType::TYPE_STRING);
         $sheet->setCellValue('G28', 'C.C.');
         $sheet->mergeCells('H28:I28');
+        if ($esTraslado) {
+            $sheet->setCellValueExplicit('H28', $recibe[2], DataType::TYPE_STRING);
+        }
 
         $sheet->mergeCells('A29:K29');
         $sheet->mergeCells('A30:K30');
@@ -780,6 +791,7 @@ final class ReporteService
         return match ($estado) {
             'activo' => 'Activo',
             'reintegrado' => 'Reintegrado',
+            'trasladado' => 'Trasladado',
             'en_reparacion' => 'En reparación',
             'dado_de_baja' => 'Dado de baja',
             default => $estado,

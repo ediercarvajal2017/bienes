@@ -14,16 +14,17 @@ const opcion = (page, ruta) => page.locator(`#sidebar a.menu-opcion[href$="${rut
 test('el rector ve las secciones del menú y "Carga masiva" ya no está en Administración', async ({ page }) => {
     await page.goto('dashboard');
     const titulos = await page.locator('#sidebar .menu-seccion-titulo').allInnerTexts();
-    expect(titulos.map((t) => t.trim().toUpperCase())).toEqual(expect.arrayContaining(['INVENTARIO', 'REINTEGROS', 'CONTROL', 'DOCUMENTOS']));
+    expect(titulos.map((t) => t.trim().toUpperCase())).toEqual(expect.arrayContaining(['INVENTARIO', 'REINTEGROS Y TRASLADOS', 'CONTROL', 'DOCUMENTOS']));
     await expect(opcion(page, '/bienes')).toBeVisible();
     await expect(opcion(page, '/reintegros/solicitudes')).toBeVisible();
+    await expect(opcion(page, '/traslados/lotes')).toBeVisible();
     await expect(page.locator('#sidebar a[href$="/cargas-masivas"]')).toHaveCount(0);
 });
 
 test('el docente solo ve lo que su rol permite', async ({ browser }) => {
     const docente = await (await comoRol(browser, 'docente')).newPage();
     await docente.goto('dashboard');
-    for (const ruta of ['/usuarios', '/reportes', '/reintegros/lotes', '/categorias', '/auditoria']) {
+    for (const ruta of ['/usuarios', '/reportes', '/reintegros/lotes', '/traslados/lotes', '/categorias', '/auditoria']) {
         await expect(docente.locator(`#sidebar a[href$="${ruta}"]`), ruta).toHaveCount(0);
     }
     await expect(docente.locator('#sidebar a.menu-opcion[href$="/escanear"]')).toBeVisible();

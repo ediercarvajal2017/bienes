@@ -13,13 +13,23 @@ use App\Models\Bien;
 use App\Models\Movimiento;
 
 /**
- * Reintegro individual de un bien: lo usan el reintegro desde la ficha del bien
- * (MovimientoController) y la aprobación de una solicitud de reintegro de un docente
- * (SolicitudReintegroController), para que ambos apliquen exactamente la misma regla
- * (Bien::motivoNoReintegrable) y los mismos pasos.
+ * Salida de un bien de la institución, con la misma regla (Bien::guiaNoReintegrable) y los
+ * mismos pasos para todos los caminos:
+ *  - reintegro (devolución a la Alcaldía): la ficha del bien (MovimientoController), el
+ *    reintegro masivo, por cantidad y la aprobación de una solicitud de un docente;
+ *  - traslado a otra entidad (otro colegio, una dependencia o un funcionario de la Alcaldía):
+ *    TrasladoService, con el comprobante FO-ADMI-009 marcado en TRASLADO.
  */
 final class ReintegroService
 {
+    /** Lo que cambia entre un reintegro y un traslado a otra entidad. */
+    private const SALIDAS = [
+        'reintegro' => ['movimiento' => 'reintegro', 'estado' => 'reintegrado', 'auditoria' => 'reintegrar',
+            'noSe' => 'No se puede reintegrar', 'renglon' => 'Reintegro de la unidad'],
+        'traslado' => ['movimiento' => 'traslado_externo', 'estado' => 'trasladado', 'auditoria' => 'trasladar_externo',
+            'noSe' => 'No se puede trasladar', 'renglon' => 'Traslado a otra entidad de la unidad'],
+    ];
+
     /**
      * Registra el movimiento de reintegro, cierra la asignación, pasa el bien a
      * "reintegrado" y lo audita, todo en una transacción (se une a la que ya esté abierta).
@@ -41,17 +51,52 @@ final class ReintegroService
         array $extraAuditoria = [],
         bool $sincronizarRenglon = true
     ): int {
-        if ($guia = Bien::guiaNoReintegrable($bien, $asignacionActiva !== null)) {
-            throw new ErrorGuiado('No se puede reintegrar ' . ($bien['codigo_identificacion'] ?? 'el bien') . ': ' . $guia['motivo'] . '.',
+        return self::registrarSalida('reintegro', $bien, $asignacionActiva, $fecha, $destino, $observaciones, $extraAuditoria, $sincronizarRenglon);
+    }
+
+    /**
+     * Lo mismo que reintegrar(), para un traslado a otra entidad: el movimiento es
+     * 'traslado_externo' y el bien queda "trasladado". $destino: a quién se entregó
+     * («I.E. San José — María Pérez»). El lote de traslado lo arma TrasladoService.
+     *
+     * @param array<string, mixed> $extraAuditoria
+     * @return int id del movimiento de traslado creado
+     */
+    public static function trasladar(
+        array $bien,
+        ?array $asignacionActiva,
+        string $fecha,
+        string $destino,
+        ?string $observaciones,
+        array $extraAuditoria = [],
+        bool $sincronizarRenglon = true
+    ): int {
+        return self::registrarSalida('traslado', $bien, $asignacionActiva, $fecha, $destino, $observaciones, $extraAuditoria, $sincronizarRenglon);
+    }
+
+    /** @param array<string, mixed> $extraAuditoria */
+    private static function registrarSalida(
+        string $salida,
+        array $bien,
+        ?array $asignacionActiva,
+        string $fecha,
+        string $destino,
+        ?string $observaciones,
+        array $extraAuditoria,
+        bool $sincronizarRenglon
+    ): int {
+        $como = self::SALIDAS[$salida];
+        if ($guia = Bien::guiaNoReintegrable($bien, $asignacionActiva !== null, $salida)) {
+            throw new ErrorGuiado($como['noSe'] . ' ' . ($bien['codigo_identificacion'] ?? 'el bien') . ': ' . $guia['motivo'] . '.',
                 $guia['queHacer'], $guia['accion']);
         }
 
         $bienId = (int) $bien['id'];
 
-        return Database::transaccion(static function () use ($bien, $bienId, $asignacionActiva, $fecha, $destino, $observaciones, $extraAuditoria, $sincronizarRenglon): int {
+        return Database::transaccion(static function () use ($como, $bien, $bienId, $asignacionActiva, $fecha, $destino, $observaciones, $extraAuditoria, $sincronizarRenglon): int {
             $movimientoId = Movimiento::crear([
                 'bien_id' => $bienId,
-                'tipo' => 'reintegro',
+                'tipo' => $como['movimiento'],
                 'fecha' => $fecha,
                 'responsable_id' => Auth::id(),
                 'espacio_origen_id' => $asignacionActiva['espacio_id'] ?? null,
@@ -62,14 +107,14 @@ final class ReintegroService
             ]);
 
             Asignacion::cerrarActivasDe($bienId);
-            Bien::cambiarEstado($bienId, 'reintegrado');
-            Auditoria::registrar(Auth::id(), (int) $bien['institucion_id'], 'reintegrar', 'bien', $bienId,
+            Bien::cambiarEstado($bienId, $como['estado']);
+            Auditoria::registrar(Auth::id(), (int) $bien['institucion_id'], $como['auditoria'], 'bien', $bienId,
                 ['estado' => $bien['estado'], 'espacio_id' => $asignacionActiva['espacio_id'] ?? null,
                     'usuario_responsable_id' => $asignacionActiva['usuario_responsable_id'] ?? null],
-                ['estado' => 'reintegrado', 'destino' => $destino, 'fecha' => $fecha] + $extraAuditoria);
+                ['estado' => $como['estado'], 'destino' => $destino, 'fecha' => $fecha] + $extraAuditoria);
 
             if ($sincronizarRenglon) {
-                RenglonDePlaca::sincronizarDe([$bien], 'Reintegro de la unidad ' . $bien['codigo_identificacion']);
+                RenglonDePlaca::sincronizarDe([$bien], $como['renglon'] . ' ' . $bien['codigo_identificacion']);
             }
 
             return $movimientoId;

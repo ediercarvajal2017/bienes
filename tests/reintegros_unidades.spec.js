@@ -141,7 +141,7 @@ test('reintegrar 3 unidades por ubicación: un solo renglón con CANT. 3 en el c
     // sumar también el bien resumen (es el mismo código).
     const cartera = await rector.contexto.request.get('reportes/cartera.xlsx');
     expect(cartera.status()).toBe(200);
-    expect(filaDePlaca(await cartera.body(), placa)).toEqual([placa, 'SILLAS DE PRUEBA', null, 'Muebles', 7, 3, 0, 100000, 700000]);
+    expect(filaDePlaca(await cartera.body(), placa)).toEqual([placa, 'SILLAS DE PRUEBA', null, 'Muebles', 7, 3, 0, 0, 100000, 700000]);
     await rector.contexto.close();
 });
 

@@ -46,6 +46,7 @@ return [
     'usuarios' => ['icono' => 'people', 'activo' => 'people-fill', 'uso' => 'Usuarios (módulo)'],
     'asignacion' => ['icono' => 'person-check', 'uso' => 'Asignación de un bien a un espacio o una persona'],
     'reintegro' => ['icono' => 'box-arrow-in-left', 'uso' => 'Reintegro y lotes de reintegro'],
+    'traslado' => ['icono' => 'truck', 'uso' => 'Traslado a otra entidad y lotes de traslado'],
     'solicitud' => ['icono' => 'inbox', 'activo' => 'inbox-fill', 'uso' => 'Solicitudes de reintegro'],
     'baja' => ['icono' => 'archive', 'activo' => 'archive-fill', 'uso' => 'Baja de un bien'],
     'verificacion' => ['icono' => 'clipboard2-check', 'activo' => 'clipboard2-check-fill', 'uso' => 'Verificación física'],

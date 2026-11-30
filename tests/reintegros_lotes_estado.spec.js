@@ -393,7 +393,7 @@ test('reactivar un bien de un lote sin entregar lo saca del lote; el lote vacío
     const { pagina } = rector;
 
     await reactivarDesdeLaFicha(pagina, primero);
-    await expect(pagina.locator('.alert-success')).toContainText(`Salió del lote de reintegro #${lote}, que aún no se había entregado a la Alcaldía.`);
+    await expect(pagina.locator('.alert-success')).toContainText(`Salió del lote de reintegro #${lote}, que aún no se había entregado.`);
     expect(bienesDelLote(lote), 'en el lote (y en su comprobante) queda solo el otro bien').toEqual([segundo]);
     expect(bd(`SELECT estado FROM bienes WHERE id = ${primero}`)).toBe('activo');
     expect(bd(`SELECT COUNT(*) FROM movimientos WHERE bien_id = ${primero} AND tipo = 'reintegro'`), 'el reintegro sigue en su historial').toBe('1');

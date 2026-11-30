@@ -44,7 +44,7 @@ final class CicloVidaBien
     public static function accionesDisponibles(array $bien, ?array $asignacionActiva, array $familiaSedesDestino): array
     {
         $acciones = [];
-        $enCirculacion = !in_array($bien['estado'], ['dado_de_baja', 'reintegrado'], true);
+        $enCirculacion = !in_array($bien['estado'], Bien::ESTADOS_FUERA_DE_CIRCULACION, true);
         $puedeMover = Auth::esSuperusuario() || Auth::tienePermiso('asignaciones.crear');
         $sinCartera = ($bien['categoria_nombre'] ?? null) === Categoria::NOMBRE_CATEGORIA_PROTEGIDA;
 
@@ -65,10 +65,11 @@ final class CicloVidaBien
                 $acciones['reintegrar'] = 'Reintegrar';
             }
         }
-        if ($bien['estado'] !== 'dado_de_baja' && $sinCartera && (Auth::esSuperusuario() || Auth::tienePermiso('bajas.crear'))) {
+        // Un bien trasladado a otra entidad ya no es del colegio: no se reporta su baja aquí.
+        if (!in_array($bien['estado'], ['dado_de_baja', 'trasladado'], true) && $sinCartera && (Auth::esSuperusuario() || Auth::tienePermiso('bajas.crear'))) {
             $acciones['reportar_baja'] = 'Reportar baja';
         }
-        if ($bien['estado'] === 'reintegrado' && (Auth::esSuperusuario() || Auth::rol() === 'rector')) {
+        if (in_array($bien['estado'], Bien::ESTADOS_SALIDA, true) && (Auth::esSuperusuario() || Auth::rol() === 'rector')) {
             $acciones['reactivar'] = 'Reactivar';
         }
 
@@ -86,7 +87,8 @@ final class CicloVidaBien
     {
         $no = [];
         $estado = (string) $bien['estado'];
-        $enCirculacion = !in_array($estado, ['dado_de_baja', 'reintegrado'], true);
+        $enCirculacion = !in_array($estado, Bien::ESTADOS_FUERA_DE_CIRCULACION, true);
+        $salio = in_array($estado, Bien::ESTADOS_SALIDA, true);
         $puedeMover = Auth::esSuperusuario() || Auth::tienePermiso('asignaciones.crear');
         $sinCartera = ($bien['categoria_nombre'] ?? null) === Categoria::NOMBRE_CATEGORIA_PROTEGIDA;
         $esRector = Auth::esSuperusuario() || Auth::rol() === 'rector';
@@ -94,13 +96,13 @@ final class CicloVidaBien
         if (!$enCirculacion && $puedeMover) {
             $no['mover'] = ['titulo' => 'Asignar, trasladar o reintegrar',
                 'porQue' => 'El bien está «' . Bien::etiquetaEstado($estado) . '»: ya no está en la institución.',
-                'queHacer' => $estado === 'reintegrado'
+                'queHacer' => $salio
                     ? ($esRector ? 'Si volvió, elige «Reactivar» y luego podrás asignarlo.' : 'Si volvió, pídele al rector que lo reactive desde esta ficha.')
                     : 'Un bien dado de baja ya no se mueve; su historial queda en esta ficha.',
                 'accion' => null];
         }
-        if ($estado === 'reintegrado' && !$esRector) {
-            $no['reactivar'] = ['titulo' => 'Reactivar', 'porQue' => 'Solo el rector puede reactivar un bien reintegrado.',
+        if ($salio && !$esRector) {
+            $no['reactivar'] = ['titulo' => 'Reactivar', 'porQue' => 'Solo el rector puede reactivar un bien ' . mb_strtolower(Bien::etiquetaEstado($estado)) . '.',
                 'queHacer' => 'Pídele al rector que lo reactive desde esta ficha.', 'accion' => null];
         }
         if ($enCirculacion && $puedeMover) {
@@ -355,8 +357,8 @@ final class CicloVidaBien
             throw new ErrorGuiado('Solo el rector puede reactivar un bien.',
                 'Pídele al rector de la institución que lo reactive desde la ficha del bien.');
         }
-        if ($bien['estado'] !== 'reintegrado') {
-            throw new ErrorGuiado('Solo se reactiva un bien reintegrado, y este está «' . Bien::etiquetaEstado($bien['estado']) . '».',
+        if (!in_array($bien['estado'], Bien::ESTADOS_SALIDA, true)) {
+            throw new ErrorGuiado('Solo se reactiva un bien reintegrado o trasladado, y este está «' . Bien::etiquetaEstado($bien['estado']) . '».',
                 'No hace falta reactivarlo: ya está en la institución.');
         }
         $motivo = trim($motivo);
@@ -385,7 +387,7 @@ final class CicloVidaBien
             ]);
             Bien::cambiarEstado($id, 'activo');
             Auditoria::registrar(Auth::id(), (int) $bien['institucion_id'], 'reactivar', 'bien', $id,
-                ['estado' => 'reintegrado'] + ($lotes['retirado_de'] !== [] ? ['lotes_reintegro' => $lotes['retirado_de']] : []),
+                ['estado' => (string) $bien['estado']] + ($lotes['retirado_de'] !== [] ? ['lotes_reintegro' => $lotes['retirado_de']] : []),
                 ['estado' => 'activo', 'motivo' => $motivo, 'fecha' => $fecha]
                     + ($lotes['retirado_de'] !== [] ? ['retirado_de_lotes' => $lotes['retirado_de'], 'lotes_eliminados' => $lotes['eliminados']] : []));
             RenglonDePlaca::sincronizarDe([$bien], 'Reactivación de la unidad ' . $bien['codigo_identificacion']);
@@ -393,19 +395,21 @@ final class CicloVidaBien
             return $lotes;
         });
 
-        return 'Bien reactivado. ' . self::textoLotesRetirados($lotes) . 'Ahora puedes asignarlo a un espacio o a una persona.';
+        $deQue = $bien['estado'] === 'trasladado' ? 'de traslado' : 'de reintegro';
+
+        return 'Bien reactivado. ' . self::textoLotesRetirados($lotes, $deQue) . 'Ahora puedes asignarlo a un espacio o a una persona.';
     }
 
     /** @param array{retirado_de: list<int>, eliminados: list<int>} $lotes */
-    private static function textoLotesRetirados(array $lotes): string
+    private static function textoLotesRetirados(array $lotes, string $deQue): string
     {
         if ($lotes['retirado_de'] === []) {
             return '';
         }
         $numeros = static fn (array $ids): string => implode(', ', array_map(static fn (int $id): string => "#{$id}", $ids));
         $retirado = count($lotes['retirado_de']) === 1
-            ? 'Salió del lote de reintegro ' . $numeros($lotes['retirado_de']) . ', que aún no se había entregado a la Alcaldía. '
-            : 'Salió de los lotes de reintegro ' . $numeros($lotes['retirado_de']) . ', que aún no se habían entregado a la Alcaldía. ';
+            ? "Salió del lote {$deQue} " . $numeros($lotes['retirado_de']) . ', que aún no se había entregado. '
+            : "Salió de los lotes {$deQue} " . $numeros($lotes['retirado_de']) . ', que aún no se habían entregado. ';
         $eliminados = match (count($lotes['eliminados'])) {
             0 => '',
             1 => 'El lote ' . $numeros($lotes['eliminados']) . ' quedó sin bienes y se eliminó. ',
@@ -472,9 +476,9 @@ final class CicloVidaBien
      */
     private static function verificarEnCirculacion(array $bien): void
     {
-        if (in_array($bien['estado'], ['dado_de_baja', 'reintegrado'], true)) {
+        if (in_array($bien['estado'], Bien::ESTADOS_FUERA_DE_CIRCULACION, true)) {
             throw new ErrorGuiado('El bien está «' . Bien::etiquetaEstado($bien['estado']) . '» y ya no está en la institución, así que no se mueve.',
-                $bien['estado'] === 'reintegrado'
+                in_array($bien['estado'], Bien::ESTADOS_SALIDA, true)
                     ? 'Si volvió, el rector debe reactivarlo primero desde su ficha.'
                     : 'Un bien dado de baja ya no se mueve; su historial queda en la ficha.');
         }

@@ -32,7 +32,7 @@ use App\Services\RenglonDePlaca;
 
 final class BienController
 {
-    private const ESTADOS = ['activo', 'reintegrado', 'en_reparacion', 'dado_de_baja'];
+    private const ESTADOS = ['activo', 'reintegrado', 'trasladado', 'en_reparacion', 'dado_de_baja'];
 
     // Tope de 10 dígitos para el valor de un bien -- suficiente para cualquier bien real
     // y evita que un número desproporcionado (por error de tecleo o intencional) se cuele
@@ -874,7 +874,10 @@ final class BienController
             'fecha_ingreso' => (string) $request->input('fecha_ingreso'),
             'valor' => is_numeric($valor) ? (float) $valor : 0,
             'tiene_factura' => $request->input('tiene_factura') ? 1 : 0,
-            'estado' => in_array($estado, self::ESTADOS, true) ? $estado : 'activo',
+            // Desde el formulario solo se elige Activo o En reparación: reintegrado, trasladado y
+            // dado de baja se llega solo por su flujo (antes un POST manipulado podía crear un
+            // bien ya reintegrado).
+            'estado' => in_array($estado, Bien::ESTADOS_REINTEGRABLES, true) ? $estado : 'activo',
             // No es una columna de bienes -- viaja en $datos solo para que
             // Session::flashOld() la conserve si falla la validación; Bien::create()/
             // update() la ignoran (usan placeholders con nombre, no todo el arreglo).
@@ -890,7 +893,7 @@ final class BienController
      */
     private function estadoPermitidoDesdeFormulario(string $estadoActual, string $estadoSolicitado): string
     {
-        if (in_array($estadoActual, ['reintegrado', 'dado_de_baja'], true)) {
+        if (in_array($estadoActual, Bien::ESTADOS_FUERA_DE_CIRCULACION, true)) {
             return $estadoActual;
         }
 

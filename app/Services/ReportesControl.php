@@ -54,7 +54,7 @@ final class ReportesControl
     /** Acción de la auditoría => nombre del movimiento (hoja "Movimientos"). */
     private const MOVIMIENTOS = [
         'asignar' => 'Asignación', 'trasladar' => 'Traslado', 'trasladar_sede' => 'Traslado de sede',
-        'reintegrar' => 'Reintegro', 'reactivar' => 'Reactivación',
+        'reintegrar' => 'Reintegro', 'trasladar_externo' => 'Traslado a otra entidad', 'reactivar' => 'Reactivación',
         'reportar' => 'Baja reportada', 'aprobar' => 'Baja aprobada', 'rechazar' => 'Baja rechazada',
     ];
 

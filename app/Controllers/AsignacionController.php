@@ -134,7 +134,7 @@ final class AsignacionController
 
         $omitidos = $resultado !== null ? $this->textoOmitidos($resultado, $individual) : '';
         $comoSeguir = $resultado !== null && $resultado['reintegrados'] > 0
-            ? 'Para asignar un bien reintegrado, primero reactívalo desde su ficha («Reactivar»).'
+            ? 'Para asignar un bien reintegrado o trasladado, primero reactívalo desde su ficha («Reactivar»).'
             : 'Elige otro destino, o marca otros bienes.';
         if ($resultado === null) {
             Aviso::enviar(Aviso::error($titulo, 'Ocurrió un error al procesar la asignación y no se aplicó ningún cambio.',
@@ -161,7 +161,7 @@ final class AsignacionController
      * cambia de espacio o de persona deja su movimiento de traslado en el historial, y no se
      * repite la asignación si ya tenía esa misma responsabilidad. Todo en una única
      * transacción. Se omiten los bienes de otra institución, los dados de baja y los
-     * reintegrados (un reintegrado solo vuelve a circular con "Reactivar").
+     * reintegrados o trasladados (solo vuelven a circular con "Reactivar").
      *
      * @return array{asignados: int, reintegrados: int, mismoEspacio: int, otros: int}|null  null si falló todo
      */
@@ -177,7 +177,7 @@ final class AsignacionController
                         $resultado['otros']++;
                         continue;
                     }
-                    if ($bien['estado'] === 'reintegrado') {
+                    if (in_array($bien['estado'], Bien::ESTADOS_SALIDA, true)) {
                         $resultado['reintegrados']++;
                         continue;
                     }
@@ -211,7 +211,7 @@ final class AsignacionController
                 : "{$resultado['mismoEspacio']} ya estaban en ese espacio.";
         }
         if ($resultado['reintegrados'] > 0) {
-            $partes[] = "{$resultado['reintegrados']} están reintegrados (ya salieron de la institución).";
+            $partes[] = "{$resultado['reintegrados']} están reintegrados o trasladados (ya salieron de la institución).";
         }
         if ($resultado['otros'] > 0) {
             $partes[] = "{$resultado['otros']} están dados de baja o son de otra institución.";

@@ -336,9 +336,9 @@ final class VerificacionController
         $request = new Request();
         $this->verificarCsrf($request, "/qr/{$token}");
 
-        // Dados de baja y reintegrados ya salieron físicamente de la institución: no forman
-        // parte del inventario que la jornada debe verificar.
-        if (in_array($bien['estado'], ['dado_de_baja', 'reintegrado'], true)) {
+        // Dados de baja, reintegrados y trasladados ya salieron físicamente de la institución:
+        // no forman parte del inventario que la jornada debe verificar.
+        if (in_array($bien['estado'], Bien::ESTADOS_FUERA_DE_CIRCULACION, true)) {
             Aviso::enviar(Aviso::error('No se verificó el bien', 'El bien está «' . Bien::etiquetaEstado($bien['estado'])
                 . '»: ya no está en la institución, así que no forma parte de la verificación física.', 'Sigue con el siguiente bien.'));
             header('Location: ' . Url::to("/qr/{$token}"));

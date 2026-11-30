@@ -28,6 +28,12 @@
                 Cuando se entrega, se marca como <strong>reintegrado</strong> con la fecha de entrega: queda guardado
                 como historial y ya no aparece entre los pendientes.</dd>
 
+            <dt class="mt-2">Traslado a otra entidad / Lote de traslado</dt>
+            <dd class="text-muted">Entrega de bienes del colegio a otra entidad (otro colegio, o una dependencia o un
+                funcionario de la Alcaldía). Los bienes quedan <strong>Trasladados</strong> y el lote de traslado lleva
+                su comprobante FO-ADMI-009 marcado en TRASLADO, con quien recibe. Cuando se entregan, el lote se marca
+                como <strong>entregado</strong>.</dd>
+
             <dt class="mt-2">Lote unificado</dt>
             <dd class="text-muted">Lote cuyos bienes se pasaron a lotes nuevos, uno por categoría, al unificar varios
                 lotes pendientes (o al separar uno que mezclaba categorías). Se conserva como historial, con enlace a
