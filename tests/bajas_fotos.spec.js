@@ -14,7 +14,7 @@ import { seleccionarTomSelect } from './helpers/tomSelect.js';
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const FOTO = path.join(__dirname, 'fixtures', 'foto_busqueda.jpg');
+const FOTO = path.join(__dirname, 'fixtures', 'foto_bien_baja.jpg'); // propia: foto_busqueda.jpg es de la búsqueda por foto
 let contador = 0;
 
 /** Registra un bien «Sin cartera» con foto (desde el formulario) y devuelve su código y su QR. */
