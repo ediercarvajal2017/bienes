@@ -29,7 +29,7 @@ use App\Models\Categoria;
     <table class="table table-sm table-hover align-middle bg-white tabla-cards">
         <thead>
         <tr>
-            <th></th>
+            <th><span class="visually-hidden">Fotos</span></th>
             <?= th_orden('bien', $columnasOrden) ?>
             <th>Estado reportado</th>
             <th>Ubicación</th>
@@ -51,12 +51,20 @@ use App\Models\Categoria;
             ?>
             <tr>
                 <td>
-                    <?php if (!empty($b['foto_path'])): ?>
-                        <img src="<?= \App\Helpers\EnlaceArchivo::url($b['foto_path'], 96) ?>" loading="lazy"
-                             data-lightbox-src="<?= \App\Helpers\EnlaceArchivo::url($b['foto_path']) ?>"
-                             alt="Foto del reporte de baja de <?= htmlspecialchars($b['bien_descripcion'], ENT_QUOTES) ?>"
-                             class="miniatura-36 miniatura-ampliable" title="Ver foto en grande">
-                    <?php endif; ?>
+                    <?php // La foto del bien siempre (también después de darlo de baja) y, si el reporte trae una, la del estado. ?>
+                    <div class="d-flex gap-1">
+                        <?php foreach ([
+                            [$b['bien_foto_path'] ?? null, 'Foto de ', 'Foto del bien'],
+                            [$b['foto_path'] ?? null, 'Foto del estado reportado de ', 'Foto del estado reportado'],
+                        ] as [$ruta, $alt, $titulo]): ?>
+                            <?php if (!empty($ruta)): ?>
+                                <img src="<?= \App\Helpers\EnlaceArchivo::url($ruta, 96) ?>" loading="lazy"
+                                     data-lightbox-src="<?= \App\Helpers\EnlaceArchivo::url($ruta) ?>"
+                                     alt="<?= htmlspecialchars($alt . $b['bien_descripcion'], ENT_QUOTES) ?>"
+                                     class="miniatura-36 miniatura-ampliable" title="<?= $titulo ?> (ver en grande)">
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    </div>
                 </td>
                 <td data-label="Bien">
                     <?= htmlspecialchars($b['bien_descripcion'], ENT_QUOTES) ?>

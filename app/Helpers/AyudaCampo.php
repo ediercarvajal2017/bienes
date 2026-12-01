@@ -206,7 +206,8 @@ final class AyudaCampo
             'texto' => "Aquí se aprueban o rechazan los reportes de baja. Solo se dan de baja los bienes de la categoría **«Sin cartera»** (donaciones, compras propias); los que están en la cartera de la Alcaldía se reintegran.\n\n"
                 . "**1. Reportar:** desde la ficha del bien (su QR), «Reportar baja», con el estado, qué pasó y una foto.\n\n"
                 . "**2. Aprobar:** el rector o el secretario revisa el reporte. Al aprobarlo, el bien queda «Dado de baja», sin espacio ni responsable; su historial sigue en la ficha.\n\n"
-                . '**O rechazar:** con un motivo, que ve quien lo reportó. El bien sigue como estaba.',
+                . "**O rechazar:** con un motivo, que ve quien lo reportó. El bien sigue como estaba.\n\n"
+                . '**Fotos:** cada reporte muestra la foto del bien, también después de darlo de baja, y al lado la foto del estado si el reporte trae una. Tócalas para verlas en grande.',
         ],
         'reportar_baja' => [
             'titulo' => 'Reportar baja',
