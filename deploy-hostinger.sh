@@ -286,7 +286,8 @@ echo ""
 $PHP_BIN database/migrate.php --pendientes
 if ! $PHP_BIN database/migrate.php --pendientes | grep -q "No hay migraciones pendientes"; then
     echo ""
-    echo "Estas migraciones SOLO cambian la estructura (columnas/tablas nuevas); no cargan datos."
+    echo "Estas migraciones cambian la base. Las que borran filas a propósito lo declaran en su"
+    echo "encabezado (humo-puede-borrar) y la prueba de humo acepta solo esa baja."
     CONFIRMA=""
     read -rp "Escriba SI para aplicarlas (cualquier otra respuesta cancela sin tocar la base): " CONFIRMA || true
     # Se ignoran espacios, el retorno de carro que agregan algunas terminales de Windows y

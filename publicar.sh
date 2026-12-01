@@ -71,8 +71,13 @@ PHP
 [ -n "$APLICADAS" ] || { echo "  No se pudo leer el estado de la base de producción: no se publica."; exit 1; }
 NUEVAS=$(comm -23 <(echo "$LOCALES") <(echo "$APLICADAS") || true)
 if [ -n "$NUEVAS" ]; then
-    echo "  Esta versión trae migraciones que cambiarán la estructura de la base:"
-    echo "$NUEVAS" | sed 's/^/    - /'
+    echo "  Esta versión trae migraciones que cambiarán la base:"
+    for MIGRACION in $NUEVAS; do
+        echo "    - $MIGRACION"
+        # Las que borran filas a propósito lo declaran; la prueba de humo acepta esa baja.
+        BORRA=$(grep -iE '^[[:space:]]*--[[:space:]]*humo-puede-borrar:' "database/migrations/$MIGRACION" | sed -E 's/^[^:]*:[[:space:]]*//' | tr -d '\r' | paste -sd, - || true)
+        [ -z "$BORRA" ] || echo "        puede borrar filas de: $BORRA (y lo que se borra en cascada con ellas)"
+    done
     if [ "$MIGRAR" != 1 ]; then
         echo "  No se publicó nada. Revíselas y, si las autoriza, ejecute de nuevo con --con-migraciones."
         exit 2
