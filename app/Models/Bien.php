@@ -811,6 +811,32 @@ final class Bien
     }
 
     /**
+     * Un bien «Sin cartera» (donación, compra propia) no está en la cartera de la Alcaldía:
+     * sale de MIA solo por baja, nunca por reintegro ni traslado (guiaNoReintegrable). Por
+     * eso un bien que ya salió (reintegrado o trasladado) no puede pasar a «Sin cartera»:
+     * seguiría en su lote y en el comprobante como si fuera de la cartera. Primero se
+     * reactiva, y «Reactivar» lo saca solo de su lote sin entregar. En la misma ficha se puede
+     * reactivar y cambiar la categoría a la vez ($seReactiva). La ficha y la carga masiva
+     * aplican esta misma regla.
+     *
+     * @param array<string, mixed> $bien estado y categoria_nombre ACTUALES del bien
+     * @return array{motivo: string, queHacer: string}|null null si puede pasar
+     */
+    public static function guiaNoPasaASinCartera(array $bien, ?string $categoriaNueva, bool $seReactiva = false): ?array
+    {
+        if ($seReactiva || $categoriaNueva !== Categoria::NOMBRE_CATEGORIA_PROTEGIDA
+            || ($bien['categoria_nombre'] ?? null) === Categoria::NOMBRE_CATEGORIA_PROTEGIDA
+            || !in_array($bien['estado'] ?? null, self::ESTADOS_SALIDA, true)) {
+            return null;
+        }
+
+        return ['motivo' => 'el bien está «' . self::etiquetaEstado((string) $bien['estado']) . '», y un bien «'
+                . Categoria::NOMBRE_CATEGORIA_PROTEGIDA . '» no se reintegra ni se traslada: sale solo por baja',
+            'queHacer' => 'Primero el rector lo reactiva desde su ficha (acción «Reactivar»: sale solo de su lote sin entregar; '
+                . 'puede cambiar la categoría en ese mismo guardado). Luego repórtalo para baja («Reportar baja»).'];
+    }
+
+    /**
      * ¿Responde $usuarioId por el bien? (individual a su cargo, o grupal en un espacio donde
      * es responsable; ver sqlRespondePor). Usado para que un docente solo pueda verificar
      * (jornada de verificación física) los bienes a su cargo, igual que el filtro de "solo

@@ -629,7 +629,7 @@ final class BienController
         $datos['estado'] = $this->estadoPermitidoDesdeFormulario($bien['estado'], $datos['estado']);
         $this->verificarCsrf($request, "/bienes/{$id}/editar", $datos);
 
-        if ($falla = $this->validar($datos, $id)) {
+        if ($falla = $this->validar($datos, $id) ?? self::fallaPasoASinCartera($bien, $datos, (string) $request->input('accion'))) {
             Aviso::enviar(self::avisoDeValidacion('No se guardaron los cambios', $falla));
             Session::flashOld($datos);
             header('Location: ' . Url::to("/bienes/{$id}/editar"));
@@ -998,6 +998,24 @@ final class BienController
         return ['campo' => 'codigo_identificacion', 'porQue' => "La placa {$codigo} ya está registrada en esta institución.",
             'enCampo' => 'Esta placa ya existe.', 'queHacer' => 'Revisa el número. Si es el mismo bien, ábrelo en lugar de registrarlo otra vez.',
             'accion' => $existente !== null ? Aviso::accion("Ver el bien {$codigo}", '/bienes/' . (int) $existente['id'] . '/editar') : null];
+    }
+
+    /**
+     * Un bien reintegrado o trasladado no pasa a «Sin cartera» (Bien::guiaNoPasaASinCartera):
+     * seguiría en su lote como si fuera de la cartera. Sí puede si en este mismo guardado se
+     * reactiva; si quien guarda no puede reactivar, la acción se rechaza más adelante.
+     *
+     * @param array<string, mixed> $bien el bien como está ahora
+     * @param array<string, mixed> $datos lo que llegó del formulario
+     * @return array{campo: ?string, porQue: string, queHacer: string, enCampo: string}|null
+     */
+    private static function fallaPasoASinCartera(array $bien, array $datos, string $accion): ?array
+    {
+        $categoria = $datos['categoria_id'] !== null ? Categoria::find((int) $datos['categoria_id']) : null;
+        $guia = Bien::guiaNoPasaASinCartera($bien, $categoria['nombre'] ?? null, $accion === 'reactivar');
+
+        return $guia === null ? null : ['campo' => 'categoria_id', 'porQue' => 'No puede pasar a «' . Categoria::NOMBRE_CATEGORIA_PROTEGIDA . '»: ' . $guia['motivo'] . '.',
+            'enCampo' => 'Reactívalo antes de pasarlo a «' . Categoria::NOMBRE_CATEGORIA_PROTEGIDA . '».', 'queHacer' => $guia['queHacer']];
     }
 
     /** @return array{campo: ?string, porQue: string, queHacer: string, enCampo: string} */

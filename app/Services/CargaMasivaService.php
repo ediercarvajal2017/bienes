@@ -225,6 +225,20 @@ final class CargaMasivaService
             $entraASinCartera = $categoriaId !== null
                 && ($categoriasPorId[$categoriaId] ?? null) === Categoria::NOMBRE_CATEGORIA_PROTEGIDA
                 && ($existente === null || (int) ($existente['categoria_id'] ?? 0) !== $categoriaId);
+            // Un bien reintegrado o trasladado no pasa a «Sin cartera»: primero se reactiva
+            // desde su ficha (Bien::guiaNoPasaASinCartera, la misma regla del formulario).
+            $guiaSinCartera = $entraASinCartera && $existente !== null
+                ? Bien::guiaNoPasaASinCartera(['estado' => $existente['estado'], 'categoria_nombre' => $categoriasPorId[(int) ($existente['categoria_id'] ?? 0)] ?? null],
+                    Categoria::NOMBRE_CATEGORIA_PROTEGIDA)
+                : null;
+            if ($guiaSinCartera !== null) {
+                $filas[] = [
+                    'fila' => $numeroFila, 'tipo' => 'invalido',
+                    'motivo' => 'No puede pasar a «' . Categoria::NOMBRE_CATEGORIA_PROTEGIDA . '»: ' . $guiaSinCartera['motivo'] . '. Primero el rector lo reactiva desde su ficha',
+                    'codigo' => $codigo, 'descripcion' => $descripcion,
+                ];
+                continue;
+            }
             if ($entraASinCartera && preg_match('/^[0-9]{10}$/', $codigo) !== 1) {
                 $filas[] = [
                     'fila' => $numeroFila, 'tipo' => 'invalido',
@@ -314,7 +328,10 @@ final class CargaMasivaService
                     // la foto del análisis (antes se podía deshacer un reintegro así). Un bien
                     // dado de baja no se toca: es de solo lectura.
                     $actual = Bien::find((int) $fila['bien_id']);
-                    if (!$actual || $actual['estado'] === 'dado_de_baja') {
+                    // Tampoco pasa a «Sin cartera» si se reintegró o trasladó mientras tanto.
+                    if (!$actual || $actual['estado'] === 'dado_de_baja'
+                        || (in_array($actual['estado'], Bien::ESTADOS_SALIDA, true) && $fila['datos']['categoria_id'] !== null
+                            && Bien::guiaNoPasaASinCartera($actual, Categoria::find((int) $fila['datos']['categoria_id'])['nombre'] ?? null) !== null)) {
                         $omitidas++;
                         continue;
                     }

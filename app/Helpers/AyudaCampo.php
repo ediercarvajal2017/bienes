@@ -33,7 +33,8 @@ final class AyudaCampo
         'categoria' => [
             'titulo' => 'Categoría',
             'texto' => "Grupo de la cartera al que pertenece el bien (Muebles, Tecnología…). Define en qué lote de reintegro queda y cómo se escribe la descripción: en MAYÚSCULA, salvo \"Sin cartera\", que va en minúscula.\n\n"
-                . '**Sin cartera** es para los bienes que no están en la cartera de la Alcaldía (donaciones, compras propias): MIA les sugiere el código y solo admiten baja, no reintegro.',
+                . '**Sin cartera** es para los bienes que no están en la cartera de la Alcaldía (donaciones, compras propias): MIA les sugiere el código y solo admiten baja, no reintegro ni traslado. '
+                . 'Un bien reintegrado o trasladado no puede pasar a «Sin cartera»: primero el rector lo reactiva.',
         ],
         'codigo' => [
             'titulo' => 'Código de identificación',
