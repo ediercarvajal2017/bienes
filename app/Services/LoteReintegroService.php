@@ -255,6 +255,79 @@ final class LoteReintegroService
     }
 
     /**
+     * Un lote de reintegro PENDIENTE pasa a lote de traslado: se registró como reintegro, pero
+     * sus bienes van a otra entidad (otro colegio, o una dependencia o un funcionario de la
+     * Alcaldía). Todo o nada, en una transacción con el lote bloqueado:
+     *  - el lote queda de traslado, con quien recibe (las mismas reglas de TrasladoService);
+     *  - sus movimientos pasan de reintegro a traslado a otra entidad, con el destino nuevo;
+     *  - sus bienes pasan de «Reintegrado» a «Trasladado» y el renglón de cada placa se pone
+     *    al día (RenglonDePlaca);
+     *  - la auditoría guarda cómo estaba cada cosa antes, para poder revisarlo o deshacerlo.
+     * El lote conserva su número, su fecha y sus observaciones. Un lote ya entregado no se
+     * cambia (su comprobante es lo que se entregó): primero se reabre.
+     *
+     * @param array<string, mixed> $receptor nombre, dependencia y documento de quien recibe
+     * @return array{bienes: int, destino: string}
+     */
+    public static function pasarATraslado(int $loteId, array $receptor): array
+    {
+        $receptor = TrasladoService::receptorValido($receptor);
+        $destino = TrasladoService::destinoTexto($receptor);
+
+        return Database::transaccion(static function () use ($loteId, $receptor, $destino): array {
+            [$lote] = self::bloquearAccesibles([$loteId]);
+            if (($lote['tipo'] ?? 'reintegro') !== 'reintegro') {
+                throw new ErrorGuiado("El lote #{$loteId} ya es un lote de traslado.", 'Ábrelo desde «Lotes de traslado».');
+            }
+            if ($lote['estado'] === 'reintegrado') {
+                throw new ErrorGuiado("El lote #{$loteId} ya se entregó a la Alcaldía como reintegro, así que no se cambia.",
+                    'Si en realidad fue un traslado, primero reábrelo («¿Se marcó por error? Reabrir el lote») y luego pásalo a traslado.');
+            }
+            if ($lote['estado'] !== 'pendiente') {
+                throw new ErrorGuiado(self::noPendiente($lote), 'Recarga la página: verás el estado actual del lote.');
+            }
+
+            $salidas = LoteReintegro::salidasDelLote($loteId);
+            if ($salidas === []) {
+                throw new ErrorGuiado("El lote #{$loteId} no tiene bienes, así que no hay nada que trasladar.", 'Recarga la página para ver el lote.');
+            }
+            // Cada bien debe seguir «Reintegrado» por este lote. Si alguno se reactivó, volvió a
+            // salir o es «Sin cartera» (que solo sale por baja), no se cambia nada.
+            $noAptos = array_values(array_filter($salidas, static fn (array $s): bool => $s['estado'] !== 'reintegrado'
+                || $s['es_ultima_salida'] !== 1 || $s['categoria_nombre'] === \App\Models\Categoria::NOMBRE_CATEGORIA_PROTEGIDA));
+            if ($noAptos !== []) {
+                $codigos = implode(', ', array_slice(array_column($noAptos, 'codigo_identificacion'), 0, 10)) . (count($noAptos) > 10 ? '…' : '');
+                throw new ErrorGuiado("No se pasó el lote #{$loteId} a traslado: " . (count($noAptos) === 1
+                        ? '1 de sus bienes ya no está «Reintegrado» por este lote o es «Sin cartera»'
+                        : count($noAptos) . ' de sus bienes ya no están «Reintegrados» por este lote o son «Sin cartera»') . " ({$codigos}).",
+                    'Revisa ' . (count($noAptos) === 1 ? 'ese bien' : 'esos bienes') . ' en su ficha (por ejemplo, si se reactivó) y vuelve a intentarlo. No se cambió nada.');
+            }
+
+            $bienIds = array_column($salidas, 'bien_id');
+            if (LoteReintegro::cambiarATraslado($loteId, $receptor) !== 1
+                || Movimiento::reintegrosDelLoteATraslado($loteId, $destino) !== count($salidas)
+                || \App\Models\Bien::reintegradosATrasladados($bienIds) !== count(array_unique($bienIds))) {
+                throw new ErrorGuiado('Otro usuario cambió el lote o alguno de sus bienes al mismo tiempo. No se aplicó ningún cambio.',
+                    'Recarga la página y vuelve a intentarlo.');
+            }
+
+            $institucionId = (int) $lote['institucion_id'];
+            Auditoria::registrar(Auth::id(), $institucionId, 'pasar_a_traslado', 'lote_reintegro', $loteId,
+                ['tipo' => 'reintegro', 'estado' => $lote['estado'], 'bienes' => count($salidas)],
+                ['tipo' => 'traslado', 'recibe_nombre' => $receptor['nombre'], 'recibe_dependencia' => $receptor['dependencia'],
+                    'recibe_documento' => $receptor['documento']]);
+            foreach ($salidas as $salida) {
+                Auditoria::registrar(Auth::id(), $institucionId, 'pasar_a_traslado', 'bien', $salida['bien_id'],
+                    ['estado' => 'reintegrado', 'movimiento_id' => $salida['movimiento_id'], 'tipo_movimiento' => 'reintegro', 'destino' => $salida['destino_texto']],
+                    ['estado' => 'trasladado', 'tipo_movimiento' => 'traslado_externo', 'destino' => $destino, 'lote_reintegro_id' => $loteId]);
+            }
+            RenglonDePlaca::sincronizarDe($salidas, "El lote #{$loteId} pasó a traslado");
+
+            return ['bienes' => count($salidas), 'destino' => $destino];
+        });
+    }
+
+    /**
      * Devuelve un lote 'reintegrado' a 'pendiente' (se marcó por error). El rol (rector o
      * superusuario) lo valida el controlador; aquí, el motivo y el estado.
      */

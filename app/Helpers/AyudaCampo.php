@@ -801,6 +801,13 @@ final class AyudaCampo
 "
                 . 'Para comprobar que la Alcaldía los quitó de la cartera del colegio, usa «Verificar un lote» en «Cartera (histórico)».',
         ],
+        'lote_pasar_a_traslado' => [
+            'titulo' => 'Pasar el lote a traslado',
+            'texto' => "Para un lote que se registró como reintegro, pero cuyos bienes van a otra entidad (otro colegio, o una dependencia o un funcionario de la Alcaldía).\n\n"
+                . "**Qué hace MIA, todo de una vez:** el lote pasa a «Lotes de traslado» con el mismo número y la misma fecha; sus bienes pasan de «Reintegrado» a «Trasladado»; el comprobante sale con la X en TRASLADO y con quien recibe. La auditoría guarda cómo estaba todo antes.\n\n"
+                . "**Cuándo se puede:** solo con el lote pendiente. Si ya se marcó como reintegrado, primero reábrelo. Lo hacen el rector o el superusuario.\n\n"
+                . 'Si algún bien ya no está «Reintegrado» por este lote (por ejemplo, se reactivó), MIA no cambia nada y te dice cuál es.',
+        ],
         'reintegro_institucion' => [
             'titulo' => 'Institución',
             'texto' => 'Elige de qué institución son los bienes que vas a reintegrar.',

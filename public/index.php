@@ -426,6 +426,10 @@ $router->get('/reintegros/lotes/{id}/formato.xlsx', [LoteReintegroController::cl
 $router->post('/reintegros/lotes/{id}/reabrir', [LoteReintegroController::class, 'reabrir'], [
     AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
 ]);
+// Un lote de reintegro pendiente que en realidad es un traslado a otra entidad (rector).
+$router->post('/reintegros/lotes/{id}/pasar-a-traslado', [LoteReintegroController::class, 'pasarATraslado'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
 
 // Traslados a otra entidad (otro colegio, o una dependencia o un funcionario de la Alcaldía):
 // en un solo paso se eligen los bienes y quién recibe; MIA arma el lote de traslado con su

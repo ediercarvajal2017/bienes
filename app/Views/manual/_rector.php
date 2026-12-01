@@ -177,6 +177,10 @@
                     <strong>entregado</strong> (fecha y nota opcional).</li>
                 <li>Si un bien vuelve, el rector lo <strong>reactiva</strong> desde su ficha; si su lote no se había
                     entregado, sale de ese lote.</li>
+                <li>¿Un lote se registró como <strong>reintegro</strong> pero sus bienes van a otra entidad? En el detalle
+                    del lote pendiente abre <strong>«Pasar el lote a traslado»</strong>, escribe quién recibe y confirma:
+                    conserva su número y su fecha, sus bienes quedan Trasladados y el comprobante sale en TRASLADO. Si ya
+                    estaba marcado como reintegrado, primero reábrelo.</li>
             </ol>
         </div>
     </details>
