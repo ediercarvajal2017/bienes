@@ -205,13 +205,31 @@ final class CarteraController
      *     problema: ?DatosAviso, lectura: ?array<string, mixed>, resultado: ?array{filas: list<array<string, mixed>>, total_lote: int, total_siguen: int},
      *     columnaPlaca: ?string, columnaCantidad: ?string}
      */
+    /**
+     * Lotes ya entregados que se pueden verificar en la cartera: los de reintegro y los de
+     * traslado a otra entidad (en los dos casos la Alcaldía debe quitar los bienes de la
+     * cartera del colegio), del más reciente al más antiguo.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function lotesEntregados(int $institucionId): array
+    {
+        $lotes = [];
+        foreach (\App\Models\LoteReintegro::TIPOS as $tipo) {
+            $lotes = [...$lotes, ...\App\Models\LoteReintegro::listar($institucionId, 1, 0, ['tipo' => $tipo, 'estado' => 'reintegrado'])];
+        }
+        usort($lotes, static fn (array $a, array $b): int => [(string) $b['reintegrado_fecha'], (int) $b['id']] <=> [(string) $a['reintegrado_fecha'], (int) $a['id']]);
+
+        return $lotes;
+    }
+
     private function verificar(array $envio): array
     {
         $institucionId = (int) $envio['institucion_id'];
         $texto = static fn (string $clave): ?string => is_string($_GET[$clave] ?? null) && trim($_GET[$clave]) !== '' ? trim($_GET[$clave]) : null;
         $datos = [
             'envio' => $envio,
-            'lotes' => array_values(\App\Models\LoteReintegro::listar($institucionId, 1, 0, ['estado' => 'reintegrado'])),
+            'lotes' => self::lotesEntregados($institucionId),
             'loteId' => max(0, (int) ($_GET['lote'] ?? 0)),
             'lote' => null,
             'problema' => null,

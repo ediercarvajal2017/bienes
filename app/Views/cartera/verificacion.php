@@ -25,7 +25,8 @@ $opcionesLote = [];
 foreach ($lotes as $l) {
     $categorias = !empty($l['categorias']) ? ' · ' . str_replace('|', ', ', (string) $l['categorias']) : '';
     $despues = (string) $l['reintegrado_fecha'] > (string) $envio['fecha_envio'] ? ' (después de esta cartera)' : '';
-    $opcionesLote[(int) $l['id']] = 'Lote #' . (int) $l['id'] . $categorias . ' · entregado el ' . $l['reintegrado_fecha']
+    $deQue = ($l['tipo'] ?? 'reintegro') === 'traslado' ? 'Lote de traslado #' . (int) $l['id'] . ' (a ' . $l['recibe_dependencia'] . ')' : 'Lote #' . (int) $l['id'];
+    $opcionesLote[(int) $l['id']] = $deQue . $categorias . ' · entregado el ' . $l['reintegrado_fecha']
         . ' · ' . $bienes((int) $l['total_bienes']) . $despues;
 }
 $conResultado = $resultado !== null;

@@ -27,6 +27,9 @@ final class AccionesBienes
             ['asignar', 'Asignar bienes', '/asignaciones', $puede('asignaciones.crear')],
             ['reintegrar', 'Reintegrar bienes', '/reintegros', $puede('asignaciones.crear')],
             ['reintegrar_cantidad', 'Reintegrar por cantidad', '/reintegros/unidades', $puede('asignaciones.crear')],
+            // Traslado a otra entidad (otro colegio o la Alcaldía), con su comprobante FO-ADMI-009.
+            ['trasladar', 'Trasladar a otra entidad', '/traslados', $puede('asignaciones.crear')],
+            ['trasladar_cantidad', 'Trasladar por cantidad', '/traslados/unidades', $puede('asignaciones.crear')],
             ['qr_masivo', 'Generar QR masivo', '/bienes/qr-masivo', Auth::rol() !== 'docente' && $puede('bienes.ver')],
             ['buscar_foto', 'Buscar por foto', '/bienes/buscar-por-foto', $puede('bienes.ver')],
         ];

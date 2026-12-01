@@ -26,11 +26,68 @@ use App\Models\Usuario;
 use App\Services\ReintegroService;
 use App\Services\RenglonDePlaca;
 use App\Services\ReporteService;
+use App\Services\TrasladoService;
 
+/**
+ * Reintegrar bienes (/reintegros) y trasladarlos a otra entidad (/traslados): la misma lista
+ * de bienes con su selección y su escáner de QR. El traslado pide quién recibe y arma su lote
+ * de traslado en el mismo paso (TrasladoService).
+ */
 final class ReintegroController
 {
     private const POR_PAGINA_DEFECTO = 50;
     private const OPCIONES_POR_PAGINA = [10, 25, 50, 100, 0];
+
+    /** 'reintegro' (/reintegros) o 'traslado' a otra entidad (/traslados), según la ruta. */
+    private string $modo = 'reintegro';
+
+    public function trasladosIndex(): void
+    {
+        $this->modo = 'traslado';
+        $this->index();
+    }
+
+    public function trasladosBuscarQr(): void
+    {
+        $this->modo = 'traslado';
+        $this->buscarPorQr();
+    }
+
+    /**
+     * Traslada a otra entidad los bienes elegidos y arma su lote de traslado (todo o nada).
+     * Si falla, vuelve a la pantalla con lo escrito y la selección intacta.
+     */
+    public function trasladosGuardar(): void
+    {
+        $request = new Request();
+        $institucionId = Auth::esSuperusuario() ? (int) $request->input('institucion_id') : (int) Auth::institucionId();
+        $volverA = '/traslados' . (Auth::esSuperusuario() ? '?institucion=' . $institucionId : '');
+
+        $bienIds = (array) $request->input('bienes', []);
+        $fecha = (string) $request->input('fecha');
+        $receptor = ['nombre' => (string) $request->input('recibe_nombre'), 'dependencia' => (string) $request->input('recibe_dependencia'),
+            'documento' => (string) $request->input('recibe_documento')];
+        $observaciones = trim((string) $request->input('observaciones')) ?: null;
+        $viejo = ['fecha' => $fecha, 'recibe_nombre' => $receptor['nombre'], 'recibe_dependencia' => $receptor['dependencia'],
+            'recibe_documento' => $receptor['documento'], 'observaciones' => $observaciones];
+
+        $this->verificarCsrf($request, $volverA, $viejo);
+
+        try {
+            $resultado = TrasladoService::trasladar($institucionId, $bienIds, $receptor, $fecha, $observaciones);
+        } catch (\Throwable $e) {
+            Aviso::enviar(Aviso::desdeExcepcion($e, 'No se trasladó ningún bien', 'Revisa los datos y vuelve a pulsar «Trasladar».'));
+            Session::flashOld($viejo);
+            header('Location: ' . Url::to($volverA));
+            exit;
+        }
+
+        Session::flash('reintegro_aplicado', '1');
+        $hecho = $resultado['bienes'] === 1 ? '1 bien trasladado.' : "{$resultado['bienes']} bienes trasladados.";
+        Aviso::enviar(Aviso::exito($hecho, "Lote de traslado #{$resultado['lote']} creado. Siguiente paso: descarga el comprobante en Excel y, cuando entregues los bienes, márcalo como entregado."));
+        header('Location: ' . Url::to('/traslados/lotes/' . $resultado['lote']));
+        exit;
+    }
 
     public function index(): void
     {
@@ -55,7 +112,8 @@ final class ReintegroController
         $total = $institucionId !== null ? Bien::contarReintegrables($institucionId, $termino, $idsSeleccionados, $categoriaId) : 0;
 
         View::layout('partials/layout', 'reintegros/index', [
-            'title' => 'Reintegrar bienes',
+            'title' => $this->modo === 'traslado' ? 'Trasladar a otra entidad' : 'Reintegrar bienes',
+            'modo' => $this->modo,
             'instituciones' => Auth::esSuperusuario() ? Institucion::listadoParaSelect(true) : [],
             'institucionId' => $institucionId,
             'categorias' => $institucionId !== null ? Categoria::activas($institucionId) : [],
@@ -88,27 +146,31 @@ final class ReintegroController
     private function explicarSinResultados(int $institucionId, string $q): array
     {
         $sufijo = Auth::esSuperusuario() ? ['institucion' => $institucionId] : [];
+        $traslado = $this->modo === 'traslado';
         $encontrado = Bien::buscarPorCodigoInstitucion($institucionId, $q);
         $bien = $encontrado !== null ? Bien::find((int) $encontrado['id']) : null;
         if ($bien !== null) {
             $codigo = (string) $bien['codigo_identificacion'];
             if (!empty($bien['lote']) && in_array($bien['estado'], Bien::ESTADOS_REINTEGRABLES, true)) {
                 return ['titulo' => "El bien {$codigo} no aparece aquí porque es una unidad de la placa {$bien['lote']}.",
-                    'detalle' => 'Las unidades de una placa se reintegran por cantidad: eliges cuántas y MIA toma las que siguen en cartera.',
-                    'acciones' => [['texto' => 'Reintegrar por cantidad', 'url' => Url::to('/reintegros/unidades') . '?' . http_build_query(['q' => $bien['lote']] + $sufijo)]]];
+                    'detalle' => 'Las unidades de una placa se ' . ($traslado ? 'trasladan' : 'reintegran') . ' por cantidad: eliges cuántas y MIA toma las que siguen en cartera.',
+                    'acciones' => [['texto' => $traslado ? 'Trasladar por cantidad' : 'Reintegrar por cantidad',
+                        'url' => Url::to($traslado ? '/traslados/unidades' : '/reintegros/unidades') . '?' . http_build_query(['q' => $bien['lote']] + $sufijo)]]];
             }
-            $guia = Bien::guiaNoReintegrable($bien, Asignacion::activaDe((int) $bien['id']) !== null);
+            $guia = Bien::guiaNoReintegrable($bien, Asignacion::activaDe((int) $bien['id']) !== null, $this->modo);
             if ($guia !== null) {
                 return ['titulo' => "El bien {$codigo} no aparece porque {$guia['motivo']}.", 'detalle' => $guia['queHacer'],
                     'acciones' => $guia['accion'] !== null ? [$guia['accion']] : []];
             }
         }
 
-        return ['titulo' => "Ningún bien para reintegrar coincide con «{$q}».",
-            'detalle' => 'Aquí solo aparecen los bienes asignados que se pueden reintegrar. Revisa cómo está escrita la placa, o búscala en Bienes para ver su estado.',
+        $verbo = $traslado ? 'trasladar' : 'reintegrar';
+
+        return ['titulo' => "Ningún bien para {$verbo} coincide con «{$q}».",
+            'detalle' => "Aquí solo aparecen los bienes asignados que se pueden {$verbo}. Revisa cómo está escrita la placa, o búscala en Bienes para ver su estado.",
             'acciones' => [
                 ['texto' => 'Buscar en Bienes', 'url' => Url::to('/bienes') . '?' . http_build_query(['q' => $q] + $sufijo)],
-                ['texto' => 'Quitar la búsqueda', 'url' => Url::to('/reintegros') . ($sufijo !== [] ? '?' . http_build_query($sufijo) : '')],
+                ['texto' => 'Quitar la búsqueda', 'url' => Url::to($traslado ? '/traslados' : '/reintegros') . ($sufijo !== [] ? '?' . http_build_query($sufijo) : '')],
             ]];
     }
 
@@ -231,12 +293,14 @@ final class ReintegroController
             return 'Ese código QR no es de ningún bien de MIA. Revisa que sea la etiqueta del bien, o busca su placa en la lista.';
         }
         if ((int) $bien['institucion_id'] !== $institucionId) {
-            return "El bien {$bien['codigo_identificacion']} es de otra institución ({$bien['institucion_nombre']}): no se puede reintegrar desde aquí.";
+            return "El bien {$bien['codigo_identificacion']} es de otra institución ({$bien['institucion_nombre']}): no se puede "
+                . ($this->modo === 'traslado' ? 'trasladar' : 'reintegrar') . ' desde aquí.';
         }
         if (!empty($bien['lote']) && in_array($bien['estado'], Bien::ESTADOS_REINTEGRABLES, true)) {
-            return "El bien {$bien['codigo_identificacion']} es una unidad de la placa {$bien['lote']}: reintégralo en «Reintegrar por cantidad».";
+            return "El bien {$bien['codigo_identificacion']} es una unidad de la placa {$bien['lote']}: "
+                . ($this->modo === 'traslado' ? 'trasládalo en «Trasladar por cantidad».' : 'reintégralo en «Reintegrar por cantidad».');
         }
-        $guia = Bien::guiaNoReintegrable($bien, Asignacion::activaDe((int) $bien['id']) !== null);
+        $guia = Bien::guiaNoReintegrable($bien, Asignacion::activaDe((int) $bien['id']) !== null, $this->modo);
 
         return $guia !== null
             ? "No se agregó {$bien['codigo_identificacion']}: {$guia['motivo']}. {$guia['queHacer']}"

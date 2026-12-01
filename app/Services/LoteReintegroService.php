@@ -170,13 +170,53 @@ final class LoteReintegroService
     }
 
     /**
+     * Crea el lote de un traslado a otra entidad con todos sus movimientos (un solo lote:
+     * tiene un solo receptor; el comprobante reparte las hojas por categoría). Va dentro de
+     * la transacción del traslado. Devuelve el id del lote.
+     *
+     * @param list<int> $movimientoIds movimientos 'traslado_externo' recién creados
+     * @param array{nombre: string, dependencia: string, documento: string} $receptor
+     */
+    public static function crearLoteDeTraslado(int $institucionId, array $movimientoIds, array $receptor, string $fecha, ?string $descripcion, ?string $observaciones): int
+    {
+        return Database::transaccion(static function () use ($institucionId, $movimientoIds, $receptor, $fecha, $descripcion, $observaciones): int {
+            $loteId = LoteReintegro::create([
+                'institucion_id' => $institucionId,
+                'tipo' => 'traslado',
+                'fecha' => $fecha,
+                'destino_texto' => $descripcion,
+                'observaciones' => $observaciones,
+                'recibe_nombre' => $receptor['nombre'],
+                'recibe_dependencia' => $receptor['dependencia'],
+                'recibe_documento' => $receptor['documento'],
+                'registrado_por' => Auth::id(),
+            ]);
+            if (LoteReintegro::asignarMovimientos($loteId, $movimientoIds, 'traslado_externo') !== count($movimientoIds)) {
+                throw new ErrorGuiado('Otro usuario cambió alguno de estos bienes al mismo tiempo. No se aplicó ningún cambio.',
+                    'Recarga la página y vuelve a registrar el traslado.');
+            }
+            Auditoria::registrar(Auth::id(), $institucionId, 'crear', 'lote_reintegro', $loteId, null, [
+                'tipo' => 'traslado',
+                'movimientos' => $movimientoIds,
+                'recibe' => $receptor,
+                'descripcion' => $descripcion,
+                'observaciones' => $observaciones,
+            ]);
+
+            return $loteId;
+        });
+    }
+
+    /**
      * Marca como 'reintegrado' uno o varios lotes pendientes (la entrega a la Alcaldía
      * ya se hizo). Después quedan bloqueados: no se unifican ni reciben reintegros nuevos.
+     *
+     * En un lote de traslado ($tipo = 'traslado') es la entrega a quien recibe.
      *
      * @param list<int> $loteIds
      * @return int cuántos lotes se marcaron
      */
-    public static function marcarReintegrados(array $loteIds, string $fecha, ?string $nota): int
+    public static function marcarReintegrados(array $loteIds, string $fecha, ?string $nota, string $tipo = 'reintegro'): int
     {
         $loteIds = self::idsUnicos($loteIds);
         if ($loteIds === []) {
@@ -187,9 +227,13 @@ final class LoteReintegroService
         }
         $nota = self::textoOpcional($nota, 'La nota');
 
-        return Database::transaccion(static function () use ($loteIds, $fecha, $nota): int {
+        return Database::transaccion(static function () use ($loteIds, $fecha, $nota, $tipo): int {
             $lotes = self::bloquearAccesibles($loteIds);
             foreach ($lotes as $lote) {
+                if (($lote['tipo'] ?? 'reintegro') !== $tipo) {
+                    throw new ErrorGuiado("El lote #{$lote['id']} es de " . ($tipo === 'traslado' ? 'reintegro' : 'traslado') . '. No se aplicó ningún cambio.',
+                        'Márcalo desde su propia lista (' . ($tipo === 'traslado' ? 'Lotes de reintegro' : 'Lotes de traslado') . ').');
+                }
                 if ($lote['estado'] !== 'pendiente') {
                     throw new ErrorGuiado(self::noPendiente($lote), 'Recarga la página: verás el estado actual de cada lote.');
                 }
@@ -354,6 +398,10 @@ final class LoteReintegroService
     private static function validarParaUnificar(array $lotes): int
     {
         foreach ($lotes as $lote) {
+            if (($lote['tipo'] ?? 'reintegro') === 'traslado') {
+                throw new ErrorGuiado("El lote #{$lote['id']} es de traslado: cada traslado tiene su propio receptor, así que no se unifica. No se aplicó ningún cambio.",
+                    'Unifica solo lotes de reintegro.');
+            }
             if ($lote['estado'] !== 'pendiente') {
                 throw new ErrorGuiado(self::noPendiente($lote), 'Recarga la página: verás el estado actual de cada lote.');
             }
@@ -433,8 +481,10 @@ final class LoteReintegroService
 
     private static function noPendiente(array $lote): string
     {
-        return "El lote #{$lote['id']} ya no está pendiente (está «" . self::etiquetaEstado((string) $lote['estado'])
-            . '»). No se aplicó ningún cambio.';
+        $estado = ($lote['tipo'] ?? 'reintegro') === 'traslado' && $lote['estado'] === 'reintegrado'
+            ? 'Entregado' : self::etiquetaEstado((string) $lote['estado']);
+
+        return "El lote #{$lote['id']} ya no está pendiente (está «{$estado}»). No se aplicó ningún cambio.";
     }
 
     private static function textoOpcional(?string $texto, string $nombre, int $maximo = self::LARGO_MAXIMO_NOTA): ?string

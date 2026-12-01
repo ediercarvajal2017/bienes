@@ -46,6 +46,7 @@ final class ContadoresMenu
             if ($puede('asignaciones.crear')) {
                 $valores['solicitudes'] = SolicitudReintegro::contar($institucionId, null, 'pendiente');
                 $valores['lotes'] = LoteReintegro::contarPendientes($institucionId);
+                $valores['lotes_traslado'] = LoteReintegro::contarPendientes($institucionId, 'traslado');
             }
             if ($puede('verificaciones.gestionar')) {
                 $valores['hallazgos'] = Hallazgo::contarPendientesInstitucion($institucionId);

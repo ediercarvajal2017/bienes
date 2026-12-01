@@ -12,9 +12,9 @@ $puedeEditar = Auth::esSuperusuario() || Auth::tienePermiso('bienes.editar') || 
 // Un bien dado de baja es de solo lectura (estado final; ver BienController::actualizar).
 $bienDadoDeBaja = $esEdicion && $bien['estado'] === 'dado_de_baja';
 $puedeEditar = $puedeEditar && !$bienDadoDeBaja;
-// Un bien dado de baja o reintegrado ya no esta fisicamente en la institucion -- no tiene
-// sentido ofrecer "Asignar" para el (ver MovimientoController::verificarAsignable()).
-$bienFueraDeCirculacion = $esEdicion && in_array($bien['estado'], ['dado_de_baja', 'reintegrado'], true);
+// Un bien dado de baja, reintegrado o trasladado a otra entidad ya no esta fisicamente en la
+// institucion -- no tiene sentido ofrecer "Asignar" para el (ver MovimientoController::verificarAsignable()).
+$bienFueraDeCirculacion = $esEdicion && in_array($bien['estado'], \App\Models\Bien::ESTADOS_FUERA_DE_CIRCULACION, true);
 // "Sin cartera" no admite reintegro, solo baja (ver MovimientoController::reintegrar()) --
 // Trasladar y Trasladar a otra sede siguen disponibles para esta categoria.
 $bienEsSinCartera = $esEdicion && ($bien['categoria_nombre'] ?? null) === Categoria::NOMBRE_CATEGORIA_PROTEGIDA;
@@ -32,7 +32,7 @@ $invalido = static fn (string $campo): string => clase_invalido($campo);
 $e = static fn (mixed $texto): string => htmlspecialchars((string) $texto, ENT_QUOTES);
 $deshabilitado = $puedeEditar ? '' : ' disabled';
 $errorDe = static fn (string $campo): string => error_campo($campo);
-$etiquetasEstado = ['activo' => 'Activo', 'reintegrado' => 'Reintegrado', 'en_reparacion' => 'En reparación', 'dado_de_baja' => 'Dado de baja'];
+$etiquetasEstado = ['activo' => 'Activo', 'reintegrado' => 'Reintegrado', 'trasladado' => 'Trasladado', 'en_reparacion' => 'En reparación', 'dado_de_baja' => 'Dado de baja'];
 ?>
 <div class="contenedor-md">
     <?= ui('encabezado_pagina', ['titulo' => $esEdicion ? 'Editar bien' : 'Registrar bien', 'icono' => 'bien',
@@ -298,7 +298,7 @@ $etiquetasEstado = ['activo' => 'Activo', 'reintegrado' => 'Reintegrado', 'en_re
                 </div>
                 <div class="col-md-4">
                     <?= AyudaCampo::etiqueta('campoEstadoBien', 'Estado', 'estado') ?>
-                    <?php if ($esEdicion && in_array($bien['estado'], ['reintegrado', 'dado_de_baja'], true)): ?>
+                    <?php if ($esEdicion && in_array($bien['estado'], \App\Models\Bien::ESTADOS_FUERA_DE_CIRCULACION, true)): ?>
                         <input type="text" id="campoEstadoBien" class="form-control" value="<?= $etiquetasEstado[$bien['estado']] ?>" disabled>
                     <?php else: ?>
                         <select name="estado" id="campoEstadoBien" class="form-select"<?= $deshabilitado ?>>
@@ -688,10 +688,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 <tr><th>Fecha</th><th>Tipo</th><th>Responsable</th><th>Destino</th><th>Observaciones</th></tr>
                 </thead>
                 <tbody>
+                <?php $tiposMovimiento = ['traslado' => 'Traslado', 'reintegro' => 'Reintegro', 'reactivacion' => 'Reactivación', 'traslado_externo' => 'Traslado a otra entidad']; ?>
                 <?php foreach ($historialMovimientos as $m): ?>
                     <tr>
                         <td class="mono" data-label="Fecha"><?= htmlspecialchars($m['fecha'], ENT_QUOTES) ?></td>
-                        <td data-label="Tipo"><span class="badge badge-neutro text-capitalize"><?= htmlspecialchars($m['tipo'], ENT_QUOTES) ?></span></td>
+                        <td data-label="Tipo"><span class="badge badge-neutro"><?= htmlspecialchars($tiposMovimiento[$m['tipo']] ?? ucfirst((string) $m['tipo']), ENT_QUOTES) ?></span></td>
                         <td data-label="Responsable"><?= htmlspecialchars($m['nombres'] . ' ' . $m['apellidos'], ENT_QUOTES) ?></td>
                         <td class="text-muted" data-label="Destino"><?= htmlspecialchars(!empty($m['persona_destino_nombre'])
                             ? 'A cargo de ' . $m['persona_destino_nombre'] . (!empty($m['espacio_destino_nombre']) ? ' (guardado en ' . $m['espacio_destino_nombre'] . ')' : '')

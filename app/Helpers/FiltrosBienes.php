@@ -17,7 +17,7 @@ use App\Models\Usuario;
  */
 final class FiltrosBienes
 {
-    public const ESTADOS = ['activo' => 'Activo', 'reintegrado' => 'Reintegrado', 'en_reparacion' => 'En reparación', 'dado_de_baja' => 'Dado de baja'];
+    public const ESTADOS = ['activo' => 'Activo', 'reintegrado' => 'Reintegrado', 'trasladado' => 'Trasladado', 'en_reparacion' => 'En reparación', 'dado_de_baja' => 'Dado de baja'];
 
     /** Tipo de responsabilidad (ver App\Models\Asignacion). */
     public const TIPOS = ['grupal' => 'Grupal', 'individual' => 'Individual', 'sin_asignar' => 'Sin asignar'];

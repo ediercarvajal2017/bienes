@@ -427,6 +427,43 @@ $router->post('/reintegros/lotes/{id}/reabrir', [LoteReintegroController::class,
     AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
 ]);
 
+// Traslados a otra entidad (otro colegio, o una dependencia o un funcionario de la Alcaldía):
+// en un solo paso se eligen los bienes y quién recibe; MIA arma el lote de traslado con su
+// comprobante FO-ADMI-009 marcado en TRASLADO. Mismos permisos que el reintegro.
+$router->get('/traslados', [ReintegroController::class, 'trasladosIndex'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->post('/traslados', [ReintegroController::class, 'trasladosGuardar'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->get('/traslados/buscar-qr', [ReintegroController::class, 'trasladosBuscarQr'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->get('/traslados/unidades', [ReintegroUnidadesController::class, 'trasladosIndex'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->get('/traslados/unidades/{lote}', [ReintegroUnidadesController::class, 'trasladosFormulario'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->post('/traslados/unidades/{lote}', [ReintegroUnidadesController::class, 'trasladar'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->get('/traslados/lotes', [LoteReintegroController::class, 'trasladosLotes'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->post('/traslados/lotes/marcar-entregados', [LoteReintegroController::class, 'trasladosMarcarEntregados'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->get('/traslados/lotes/{id}', [LoteReintegroController::class, 'trasladoDetalle'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->get('/traslados/lotes/{id}/formato.xlsx', [LoteReintegroController::class, 'trasladoFormato'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->post('/traslados/lotes/{id}/reabrir', [LoteReintegroController::class, 'trasladoReabrir'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+
 $router->get('/categorias', [CategoriaController::class, 'index'], [AuthMiddleware::class, PermissionMiddleware::class . ':categorias.gestionar']);
 $router->get('/categorias/por-institucion', [CategoriaController::class, 'porInstitucion'], [AuthMiddleware::class, PermissionMiddleware::class . ':bienes.crear']);
 $router->post('/categorias', [CategoriaController::class, 'guardar'], [AuthMiddleware::class, PermissionMiddleware::class . ':categorias.gestionar']);

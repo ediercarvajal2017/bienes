@@ -194,7 +194,7 @@ final class Verificacion
     public static function contarUniverso(int $institucionId): int
     {
         $stmt = Database::connection()->prepare(
-            "SELECT COUNT(*) FROM bienes WHERE institucion_id = ? AND estado NOT IN ('dado_de_baja', 'reintegrado')"
+            "SELECT COUNT(*) FROM bienes WHERE institucion_id = ? AND estado NOT IN ('dado_de_baja', 'reintegrado', 'trasladado')"
         );
         $stmt->execute([$institucionId]);
 
@@ -297,7 +297,7 @@ final class Verificacion
 
     private static function condicionesPendientes(int $institucionId, ?string $busqueda): array
     {
-        $condiciones = ['b.institucion_id = ?', "b.estado NOT IN ('dado_de_baja', 'reintegrado')", 'v.id IS NULL'];
+        $condiciones = ['b.institucion_id = ?', "b.estado NOT IN ('dado_de_baja', 'reintegrado', 'trasladado')", 'v.id IS NULL'];
         $params = [$institucionId];
 
         if ($busqueda !== null && $busqueda !== '') {

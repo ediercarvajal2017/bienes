@@ -13,6 +13,8 @@ const PANTALLAS = [
     ['asignaciones', 'Asignar bienes'],
     ['reintegros', 'Reintegrar bienes'],
     ['reintegros/unidades', 'Reintegrar por cantidad'],
+    ['traslados', 'Trasladar a otra entidad'],
+    ['traslados/unidades', 'Trasladar por cantidad'],
     ['bienes/qr-masivo', 'Generar QR masivo'],
     ['bienes/buscar-por-foto', 'Buscar por foto'],
 ];

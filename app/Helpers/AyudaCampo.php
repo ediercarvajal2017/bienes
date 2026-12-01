@@ -59,7 +59,7 @@ final class AyudaCampo
         'estado' => [
             'titulo' => 'Estado',
             'texto' => "**Activo:** el bien está en uso.\n\n**En reparación:** fuera de servicio por un tiempo, pero sigue en la cartera.\n\n"
-                . '"Reintegrado" y "Dado de baja" no se eligen aquí: se manejan con la acción Reintegrar (o Reactivar, si fue un error) y en el módulo Bajas.',
+                . '"Reintegrado", "Trasladado" y "Dado de baja" no se eligen aquí: se manejan con Reintegrar, Trasladar a otra entidad (o Reactivar, si fue un error) y en el módulo Bajas.',
         ],
         'responsabilidad' => [
             'titulo' => 'Responsabilidad',
@@ -311,8 +311,8 @@ final class AyudaCampo
         ],
         'reactivar_motivo' => [
             'titulo' => 'Motivo de la reactivación',
-            'texto' => "Por qué el bien vuelve a la institución. Ej.: La Alcaldía devolvió el bien, se reintegró por error. Queda en el historial y en la auditoría. Solo el rector puede reactivar. Máximo 500 caracteres.\n\n"
-                . '**Lote de reintegro:** si el bien estaba en un lote que todavía no se ha entregado a la Alcaldía, sale de ese lote y de su comprobante (si el lote queda vacío, se elimina). Un lote ya entregado no cambia: su comprobante es lo que se entregó ese día.',
+            'texto' => "Por qué el bien vuelve a la institución. Ej.: La Alcaldía devolvió el bien, se reintegró o se trasladó por error. Queda en el historial y en la auditoría. Solo el rector puede reactivar. Máximo 500 caracteres.\n\n"
+                . '**Lote de reintegro o de traslado:** si el bien estaba en un lote que todavía no se ha entregado, sale de ese lote y de su comprobante (si el lote queda vacío, se elimina). Un lote ya entregado no cambia: su comprobante es lo que se entregó ese día.',
         ],
         'accion_fecha' => [
             'titulo' => 'Fecha de la acción',
@@ -333,7 +333,7 @@ final class AyudaCampo
         ],
         'filtro_estado' => [
             'titulo' => 'Filtro por estado',
-            'texto' => "**Activo:** en uso. **En reparación:** fuera de servicio por un tiempo. **Reintegrado:** devuelto a la Alcaldía. **Dado de baja:** ya no existe.\n\n"
+            'texto' => "**Activo:** en uso. **En reparación:** fuera de servicio por un tiempo. **Reintegrado:** devuelto a la Alcaldía. **Trasladado:** entregado a otra entidad (otro colegio o la Alcaldía). **Dado de baja:** ya no existe.\n\n"
                 . 'Entre paréntesis, cuántos hay de cada uno con los demás filtros aplicados.',
         ],
         'jornada_detalle' => [
@@ -742,6 +742,62 @@ final class AyudaCampo
                 . "**3.** Pulsa «Reintegro».\n\n"
                 . "Después, en «Lotes de reintegro», se agrupan por categoría para entregarlos con el comprobante FO-ADMI-009.\n\n"
                 . 'Los bienes «Sin cartera» no se reintegran: se dan de baja. Para una placa con muchas unidades iguales (ej. 178 sillas) es más rápido «Reintegrar por cantidad».',
+        ],
+        'traslados' => [
+            'titulo' => 'Trasladar a otra entidad',
+            'texto' => "Entrega bienes de la cartera del colegio a otra entidad: otro colegio, o una dependencia o un funcionario de la Alcaldía. Salen de su espacio y de la institución y quedan «Trasladados».
+
+"
+                . "**1.** Escribe quién recibe (nombre, dependencia y documento) y la fecha.
+
+"
+                . "**2.** Marca los bienes; la selección se mantiene entre páginas y también puedes agregarlos escaneando su QR.
+
+"
+                . "**3.** Pulsa «Trasladar». MIA arma el lote de traslado con su comprobante FO-ADMI-009, marcado en TRASLADO.
+
+"
+                . 'No es lo mismo que cambiar un bien de espacio dentro del colegio (eso se hace en su ficha). Si un bien vuelve, el rector lo reactiva desde su ficha.',
+        ],
+        'traslado_recibe_nombre' => [
+            'titulo' => 'Quién recibe',
+            'texto' => 'Nombre completo de la persona que recibe los bienes, por ejemplo el rector del otro colegio o el funcionario de la Alcaldía. Va en el comprobante como «Responsable que recibe». Máximo 150 caracteres.',
+        ],
+        'traslado_recibe_dependencia' => [
+            'titulo' => 'Dependencia que recibe',
+            'texto' => 'La institución o dependencia de quien recibe. Ej.: I.E. San José, Secretaría de Educación. Va en el comprobante junto al nombre. Máximo 150 caracteres.',
+        ],
+        'traslado_recibe_documento' => [
+            'titulo' => 'Documento de quien recibe',
+            'texto' => 'Número de documento de identidad de quien recibe, sin puntos. Va en el comprobante y en su firma (C.C.). Máximo 30 caracteres.',
+        ],
+        'traslado_fecha' => [
+            'titulo' => 'Fecha del traslado',
+            'texto' => 'El día en que los bienes salen hacia la otra entidad. No puede ser futura ni anterior al año 2000. Es la fecha del lote y de su comprobante.',
+        ],
+        'traslado_observaciones' => [
+            'titulo' => 'Observaciones del traslado',
+            'texto' => 'Opcional. Lo que valga la pena dejar anotado, por ejemplo el motivo del traslado. Queda en el historial de cada bien y en las observaciones del comprobante. Máximo 500 caracteres.',
+        ],
+        'traslado_unidades' => [
+            'titulo' => 'Trasladar por cantidad',
+            'texto' => "Para las placas con varias unidades iguales registradas con «Alta masiva» (ej. la placa 200033042 con 178 sillas). En vez de marcar silla por silla, eliges cuántas trasladar de cada ubicación y escribes quién las recibe.
+
+"
+                . 'MIA cambia esas unidades a «Trasladado», pone al día el renglón de la cartera de la placa (su cantidad y su valor) y arma el lote de traslado con su comprobante.',
+        ],
+        'lotes_traslado' => [
+            'titulo' => 'Lotes de traslado',
+            'texto' => "Cada traslado a otra entidad queda en su propio lote, con quien recibe.
+
+"
+                . "**Pendientes:** todavía no se han entregado. Descarga el Excel (FO-ADMI-009, marcado en TRASLADO), entrégalo con los bienes y márcalo como entregado.
+
+"
+                . "**Entregados:** ya los recibió quien figura en el comprobante; quedan bloqueados.
+
+"
+                . 'Para comprobar que la Alcaldía los quitó de la cartera del colegio, usa «Verificar un lote» en «Cartera (histórico)».',
         ],
         'reintegro_institucion' => [
             'titulo' => 'Institución',

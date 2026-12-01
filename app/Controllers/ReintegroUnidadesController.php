@@ -26,23 +26,46 @@ final class ReintegroUnidadesController
     /** Mismo formato que exige el alta masiva para el código (BienController::validarLote). */
     private const PATRON_CODIGO = '/^[A-Za-z0-9\-]{1,100}$/';
 
+    /** 'reintegro' (/reintegros/unidades) o 'traslado' a otra entidad (/traslados/unidades). */
+    private string $modo = 'reintegro';
+
+    public function trasladosIndex(): void
+    {
+        $this->modo = 'traslado';
+        $this->index();
+    }
+
+    public function trasladosFormulario(string $lote): void
+    {
+        $this->modo = 'traslado';
+        $this->formulario($lote);
+    }
+
+    private function base(): string
+    {
+        return $this->modo === 'traslado' ? '/traslados/unidades' : '/reintegros/unidades';
+    }
+
     /** Códigos con varias unidades de la institución, con lo que queda en cartera de cada uno. */
     public function index(): void
     {
         $institucionId = $this->institucionSeleccionada();
         $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 100);
         $codigos = $institucionId !== null ? Bien::listarLotes($institucionId, $q !== '' ? $q : null) : [];
+        $sinResultados = $institucionId !== null && $codigos === []
+            ? ReintegroUnidadesService::explicarSinResultados($institucionId, $q, Auth::esSuperusuario() ? '?institucion=' . $institucionId : '')
+            : null;
 
         View::layout('partials/layout', 'reintegros/unidades_index', [
-            'title' => 'Reintegrar por cantidad',
+            'title' => $this->modo === 'traslado' ? 'Trasladar por cantidad' : 'Reintegrar por cantidad',
+            'modo' => $this->modo,
             'instituciones' => Auth::esSuperusuario() ? Institucion::listadoParaSelect(true) : [],
             'institucionId' => $institucionId,
             'q' => $q,
             'codigos' => $codigos,
             // Sin resultados: por qué no aparece el código y qué hacer (antes no se decía nada).
-            'sinResultados' => $institucionId !== null && $codigos === []
-                ? ReintegroUnidadesService::explicarSinResultados($institucionId, $q, Auth::esSuperusuario() ? '?institucion=' . $institucionId : '')
-                : null,
+            'sinResultados' => $sinResultados !== null && $this->modo === 'traslado'
+                ? ReintegroUnidadesService::explicacionParaTraslado($sinResultados) : $sinResultados,
         ]);
     }
 
@@ -51,7 +74,8 @@ final class ReintegroUnidadesController
         [$institucionId, $resumen] = $this->codigoAccesible($lote);
 
         View::layout('partials/layout', 'reintegros/unidades_form', [
-            'title' => 'Reintegrar por cantidad',
+            'title' => $this->modo === 'traslado' ? 'Trasladar por cantidad' : 'Reintegrar por cantidad',
+            'modo' => $this->modo,
             'institucionId' => $institucionId,
             'resumen' => $resumen,
             'hoy' => FechaMovimiento::hoy(),
@@ -101,6 +125,44 @@ final class ReintegroUnidadesController
     }
 
     /**
+     * Traslado POR CANTIDAD a otra entidad: las unidades salen de la institución y van a un
+     * lote de traslado con quien recibe (ReintegroUnidadesService::trasladar).
+     */
+    public function trasladar(string $lote): void
+    {
+        $this->modo = 'traslado';
+        [$institucionId] = $this->codigoAccesible($lote);
+        $request = new Request();
+        $cantidades = (array) $request->input('cantidad', []);
+        $fecha = trim((string) $request->input('fecha'));
+        $receptor = ['nombre' => (string) $request->input('recibe_nombre'), 'dependencia' => (string) $request->input('recibe_dependencia'),
+            'documento' => (string) $request->input('recibe_documento')];
+        $observaciones = (string) $request->input('observaciones');
+        $viejo = ['cantidad' => $cantidades, 'fecha' => $fecha, 'recibe_nombre' => $receptor['nombre'], 'recibe_dependencia' => $receptor['dependencia'],
+            'recibe_documento' => $receptor['documento'], 'observaciones' => $observaciones];
+        $volverA = $this->urlFormulario($lote, $institucionId);
+        Csrf::verificarORedirigir($request, $volverA, $viejo);
+
+        try {
+            $resultado = ReintegroUnidadesService::trasladar($institucionId, $lote, $cantidades, $receptor, $fecha, $observaciones);
+        } catch (\Throwable $e) {
+            $this->volver($volverA, Aviso::desdeExcepcion($e, 'No se trasladó ninguna unidad', 'Revisa los datos y vuelve a pulsar «Trasladar».'), $viejo);
+        }
+
+        $n = $resultado['trasladadas'];
+        $hecho = $n === 1 ? "Se trasladó 1 unidad de la placa {$lote}." : "Se trasladaron {$n} unidades de la placa {$lote}.";
+        $renglon = '';
+        if ($resultado['resumen'] !== null) {
+            $renglon = "El bien {$lote} de la cartera quedó como \"{$resultado['resumen']['despues']}\""
+                . ($resultado['resumen']['reintegrado'] ? ' y salió de la institución: ya no queda ninguna unidad en cartera. ' : '. ');
+        }
+
+        Aviso::enviar(Aviso::exito($hecho, $renglon . "Lote de traslado #{$resultado['lote']} creado. Siguiente paso: descarga el comprobante en Excel para entregarlo."));
+        header('Location: ' . Url::to('/traslados/lotes/' . $resultado['lote']));
+        exit;
+    }
+
+    /**
      * Valida el código de la URL y la institución, y devuelve [institución, resumen]. Sin
      * institución elegida (superusuario) vuelve a la lista; código inexistente: 404.
      *
@@ -110,11 +172,11 @@ final class ReintegroUnidadesController
     {
         $institucionId = $this->institucionSeleccionada();
         if ($institucionId === null) {
-            header('Location: ' . Url::to('/reintegros/unidades'));
+            header('Location: ' . Url::to($this->base()));
             exit;
         }
 
-        $resumen = preg_match(self::PATRON_CODIGO, $lote) === 1 ? ReintegroUnidadesService::resumen($institucionId, $lote) : null;
+        $resumen = preg_match(self::PATRON_CODIGO, $lote) === 1 ? ReintegroUnidadesService::resumen($institucionId, $lote, $this->modo) : null;
         if ($resumen === null) {
             http_response_code(404);
             View::render('errors/404');
@@ -141,7 +203,7 @@ final class ReintegroUnidadesController
 
     private function urlFormulario(string $lote, int $institucionId): string
     {
-        return '/reintegros/unidades/' . rawurlencode($lote) . (Auth::esSuperusuario() ? '?institucion=' . $institucionId : '');
+        return $this->base() . '/' . rawurlencode($lote) . (Auth::esSuperusuario() ? '?institucion=' . $institucionId : '');
     }
 
     /** @param array{tipo: string, titulo: string, detalle: string, solucion: string, accion: array{texto: string, url: string}|null, campos: array<string, string>} $aviso */

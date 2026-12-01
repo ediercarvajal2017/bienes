@@ -252,6 +252,8 @@ select.selector-buscable.is-invalid + .ts-wrapper .ts-control {
 
 .badge-estado-activo { background-color: var(--sigebi-success); }
 .badge-estado-reintegrado { background-color: #6c757d; }
+.badge-estado-trasladado { background-color: var(--sigebi-info); }
+[data-bs-theme="dark"] .badge-estado-trasladado { background-color: var(--sigebi-info-borde); }
 .badge-estado-en_reparacion { background-color: var(--sigebi-accent); color: #1F2937; }
 .badge-estado-dado_de_baja { background-color: var(--sigebi-danger); }
 
@@ -603,6 +605,7 @@ select.selector-buscable.is-invalid + .ts-wrapper .ts-control {
   --sigebi-estado-activo: var(--sigebi-success);
   --sigebi-estado-reparacion: var(--sigebi-accent);
   --sigebi-estado-reintegrado: var(--sigebi-gris-500);
+  --sigebi-estado-trasladado: var(--sigebi-info);
   --sigebi-estado-baja: var(--sigebi-danger);
 }
 .contenedor-form { max-width: 640px; }
@@ -1444,6 +1447,7 @@ mark.coincidencia { padding: 0 .1em; border-radius: 2px; background: var(--sigeb
 .punto-activo { background: var(--sigebi-estado-activo); }
 .punto-en_reparacion { background: var(--sigebi-estado-reparacion); }
 .punto-reintegrado { background: var(--sigebi-estado-reintegrado); }
+.punto-trasladado { background: var(--sigebi-estado-trasladado); }
 .punto-dado_de_baja { background: var(--sigebi-estado-baja); }
 .accesos-rapidos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sigebi-espacio-1) var(--sigebi-espacio-4); padding: 0; list-style: none; }
 .accesos-rapidos a { display: flex; align-items: center; gap: var(--sigebi-espacio-2); padding: var(--sigebi-espacio-2) 0; color: var(--sigebi-text); text-decoration: none; }

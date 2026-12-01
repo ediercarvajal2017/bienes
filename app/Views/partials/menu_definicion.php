@@ -36,19 +36,22 @@ return [
             // Asignar y reintegrar en lote, la carga masiva y los QR se abren desde Bienes >
             // Bienes > Acciones: en esas pantallas el menú sigue marcando "Bienes".
             ['texto' => 'Bienes', 'icono' => 'bien', 'ruta' => '/bienes',
-                'activo' => ['/bienes', '=/asignaciones', '=/reintegros', '/reintegros/unidades', '/cargas-masivas'], 'visible' => $puede('bienes.ver')],
+                'activo' => ['/bienes', '=/asignaciones', '=/reintegros', '/reintegros/unidades', '=/traslados', '/traslados/unidades', '/cargas-masivas'], 'visible' => $puede('bienes.ver')],
             ['texto' => 'Espacios', 'icono' => 'espacio', 'ruta' => '/espacios', 'activo' => ['/espacios'], 'visible' => $puede('espacios.ver')],
             ['texto' => 'Escanear QR', 'icono' => 'escanear', 'ruta' => '/escanear', 'activo' => ['/escanear'], 'visible' => true],
         ],
     ],
     [
         'clave' => 'reintegros',
-        'titulo' => 'Reintegros',
+        'titulo' => 'Reintegros y traslados',
         'opciones' => [
             ['texto' => 'Solicitudes', 'icono' => 'solicitud', 'ruta' => '/reintegros/solicitudes',
                 'activo' => ['/reintegros/solicitudes'], 'visible' => $puede('asignaciones.crear') || Auth::tienePermiso('reintegros.solicitar'), 'contador' => 'solicitudes'],
             ['texto' => 'Lotes de reintegro', 'icono' => 'reintegro', 'ruta' => '/reintegros/lotes',
                 'activo' => ['/reintegros/lotes'], 'visible' => $puede('asignaciones.crear'), 'contador' => 'lotes'],
+            // Traslados a otra entidad: se registran desde Bienes > Acciones; aquí, sus lotes.
+            ['texto' => 'Lotes de traslado', 'icono' => 'traslado', 'ruta' => '/traslados/lotes',
+                'activo' => ['/traslados/lotes'], 'visible' => $puede('asignaciones.crear'), 'contador' => 'lotes_traslado'],
         ],
     ],
     [

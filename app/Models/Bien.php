@@ -49,7 +49,7 @@ final class Bien
             'descripcion' => "b.descripcion{$sentido}",
             'categoria' => "c.nombre IS NULL, c.nombre{$sentido}",
             'valor' => "b.valor{$sentido}",
-            'estado' => "FIELD(b.estado, 'activo', 'en_reparacion', 'reintegrado', 'dado_de_baja'){$sentido}",
+            'estado' => "FIELD(b.estado, 'activo', 'en_reparacion', 'reintegrado', 'trasladado', 'dado_de_baja'){$sentido}",
         } . ", b.id{$sentido}";
     }
 
@@ -142,7 +142,7 @@ final class Bien
         }
 
         if (($excluirLotes || $ocultarRetirados) && $estado === null) {
-            $condiciones[] = 'b.estado NOT IN ("reintegrado", "dado_de_baja")';
+            $condiciones[] = 'b.estado NOT IN ("reintegrado", "trasladado", "dado_de_baja")';
         }
 
         if ($categoriaId !== null) {
@@ -681,19 +681,27 @@ final class Bien
      * Ciclo de vida del bien: a qué estados puede pasar desde cada estado.
      *
      *   activo ⇄ en_reparacion ──reintegro──→ reintegrado ──reactivar (rector)──→ activo
+     *     │          ├──traslado a otra entidad─→ trasladado ──reactivar (rector)──→ activo
      *     └──────────┴────────baja aprobada────→ dado_de_baja (estado final)
      *
      * Toda transición pasa por cambiarEstado(), que la valida contra esta tabla.
      */
     public const TRANSICIONES = [
-        'activo' => ['en_reparacion', 'reintegrado', 'dado_de_baja'],
-        'en_reparacion' => ['activo', 'reintegrado', 'dado_de_baja'],
+        'activo' => ['en_reparacion', 'reintegrado', 'trasladado', 'dado_de_baja'],
+        'en_reparacion' => ['activo', 'reintegrado', 'trasladado', 'dado_de_baja'],
         'reintegrado' => ['activo'],
+        'trasladado' => ['activo'],
         'dado_de_baja' => [],
     ];
 
-    /** Estados desde los que un bien se puede reintegrar. */
+    /** Estados desde los que un bien se puede reintegrar (o trasladar a otra entidad). */
     public const ESTADOS_REINTEGRABLES = ['activo', 'en_reparacion'];
+
+    /** El bien salió del colegio por un reintegro o un traslado: el rector lo puede reactivar. */
+    public const ESTADOS_SALIDA = ['reintegrado', 'trasladado'];
+
+    /** Ya no está en la institución: no se asigna, no se verifica, no se mueve. */
+    public const ESTADOS_FUERA_DE_CIRCULACION = ['reintegrado', 'trasladado', 'dado_de_baja'];
 
     /**
      * Cambia el estado del bien solo si la transición está permitida (TRANSICIONES). La
@@ -729,6 +737,7 @@ final class Bien
         return match ($estado) {
             'activo' => 'Activo',
             'reintegrado' => 'Reintegrado',
+            'trasladado' => 'Trasladado',
             'en_reparacion' => 'En reparación',
             'dado_de_baja' => 'Dado de baja',
             default => $estado,
@@ -748,16 +757,21 @@ final class Bien
     /**
      * La misma regla de motivoNoReintegrable(), con lo que el usuario debe hacer para poder
      * reintegrarlo (o qué hacer en su lugar) y la pantalla donde se hace. null si se puede.
+     * El traslado a otra entidad sigue la misma regla: con $salida = 'traslado' los textos
+     * dicen "trasladar" y llevan a «Trasladar por cantidad».
      *
      * @return array{motivo: string, queHacer: string, accion: array{texto: string, url: string}|null}|null
      */
-    public static function guiaNoReintegrable(array $bien, bool $tieneAsignacionActiva): ?array
+    public static function guiaNoReintegrable(array $bien, bool $tieneAsignacionActiva, string $salida = 'reintegro'): ?array
     {
         $abrirBien = isset($bien['id']) ? \App\Core\Aviso::accion('Abrir el bien', '/bienes/' . (int) $bien['id'] . '/editar') : null;
+        $traslado = $salida === 'traslado';
+        $loVerbo = $traslado ? 'trasládalo' : 'reintégralo';
+        $verboLo = $traslado ? 'trasladarlo' : 'reintegrarlo';
 
         if (!in_array($bien['estado'], self::ESTADOS_REINTEGRABLES, true)) {
             return ['motivo' => 'el bien está "' . self::etiquetaEstado($bien['estado']) . '"',
-                'queHacer' => $bien['estado'] === 'reintegrado'
+                'queHacer' => in_array($bien['estado'], self::ESTADOS_SALIDA, true)
                     ? 'Ya salió de la institución. Si volvió, el rector puede reactivarlo desde su ficha.'
                     : 'Un bien dado de baja ya no se mueve; su historial queda en la ficha.',
                 'accion' => $abrirBien];
@@ -767,16 +781,16 @@ final class Bien
         // A un bien suelto se le sigue exigiendo la asignación.
         if (!$tieneAsignacionActiva && empty($bien['lote'])) {
             return ['motivo' => 'el bien no tiene una asignación activa',
-                'queHacer' => 'Asígnalo primero a un espacio o a una persona desde su ficha y luego reintégralo.',
+                'queHacer' => "Asígnalo primero a un espacio o a una persona desde su ficha y luego {$loVerbo}.",
                 'accion' => $abrirBien];
         }
         if ($bien['categoria_id'] === null) {
             return ['motivo' => 'el bien no tiene categoría asignada',
-                'queHacer' => 'Elige su categoría en la ficha del bien, guarda y vuelve a reintegrarlo.',
+                'queHacer' => "Elige su categoría en la ficha del bien, guarda y vuelve a {$verboLo}.",
                 'accion' => $abrirBien];
         }
         if (($bien['categoria_nombre'] ?? null) === Categoria::NOMBRE_CATEGORIA_PROTEGIDA) {
-            return ['motivo' => 'los bienes de la categoría "' . Categoria::NOMBRE_CATEGORIA_PROTEGIDA . '" no admiten reintegro, solo baja',
+            return ['motivo' => 'los bienes de la categoría "' . Categoria::NOMBRE_CATEGORIA_PROTEGIDA . '" no admiten ' . ($traslado ? 'traslado' : 'reintegro') . ', solo baja',
                 'queHacer' => 'Si ya no sirve, repórtalo para baja desde su ficha («Reportar baja»).',
                 'accion' => $abrirBien];
         }
@@ -785,10 +799,12 @@ final class Bien
         // cantidad y MIA lo actualiza solo. Reintegrarlo aparte sumaba un ítem (8 salían 9).
         if (empty($bien['lote']) && isset($bien['institucion_id'], $bien['codigo_identificacion'])
             && self::existeLote((int) $bien['institucion_id'], (string) $bien['codigo_identificacion'])) {
+            $porCantidad = $traslado ? 'Trasladar por cantidad' : 'Reintegrar por cantidad';
+
             return ['motivo' => 'es el renglón de la cartera de la placa ' . $bien['codigo_identificacion']
-                . ' (sus unidades se reintegran en Reintegrar por cantidad y este renglón se actualiza solo)',
-                'queHacer' => 'Reintegra sus unidades en «Reintegrar por cantidad»; este renglón se actualiza solo.',
-                'accion' => \App\Core\Aviso::accion('Reintegrar por cantidad', '/reintegros/unidades?' . http_build_query(['q' => (string) $bien['codigo_identificacion']]))];
+                . ' (sus unidades se ' . ($traslado ? 'trasladan' : 'reintegran') . " en {$porCantidad} y este renglón se actualiza solo)",
+                'queHacer' => ($traslado ? 'Traslada' : 'Reintegra') . " sus unidades en «{$porCantidad}»; este renglón se actualiza solo.",
+                'accion' => \App\Core\Aviso::accion($porCantidad, ($traslado ? '/traslados/unidades?' : '/reintegros/unidades?') . http_build_query(['q' => (string) $bien['codigo_identificacion']]))];
         }
 
         return null;
@@ -1110,7 +1126,7 @@ final class Bien
     private static function condicionesOperables(?int $institucionId, ?string $busqueda, ?int $espacioId = null, ?int $responsableId = null, ?string $tipo = null): array
     {
         [$condiciones, $params] = self::condicionesResponsabilidad($responsableId, $tipo);
-        $condiciones[] = 'b.estado NOT IN ("dado_de_baja", "reintegrado")';
+        $condiciones[] = 'b.estado NOT IN ("dado_de_baja", "reintegrado", "trasladado")';
 
         if ($espacioId !== null) {
             $condiciones[] = 'a.espacio_id = ?';
@@ -1298,6 +1314,7 @@ final class Bien
                     COUNT(*) AS total,
                     SUM(CASE WHEN b.estado = "activo" THEN 1 ELSE 0 END) AS activos,
                     SUM(CASE WHEN b.estado = "reintegrado" THEN 1 ELSE 0 END) AS reintegrados,
+                    SUM(CASE WHEN b.estado = "trasladado" THEN 1 ELSE 0 END) AS trasladados,
                     SUM(CASE WHEN b.estado = "en_reparacion" THEN 1 ELSE 0 END) AS en_reparacion,
                     SUM(CASE WHEN b.estado = "dado_de_baja" THEN 1 ELSE 0 END) AS dados_de_baja,
                     SUM(b.valor) AS valor_total,
@@ -1358,6 +1375,7 @@ final class Bien
                        MIN(b.descripcion) AS descripcion, MIN(b.marca) AS marca, MIN(c.nombre) AS categoria_nombre,
                        SUM(CASE WHEN ' . $enCartera . ' THEN 1 ELSE 0 END) AS en_cartera,
                        SUM(CASE WHEN b.estado = "reintegrado" THEN 1 ELSE 0 END) AS reintegradas,
+                       SUM(CASE WHEN b.estado = "trasladado" THEN 1 ELSE 0 END) AS trasladadas,
                        SUM(CASE WHEN b.estado = "dado_de_baja" THEN 1 ELSE 0 END) AS dadas_de_baja,
                        MIN(b.valor) AS valor_unitario,
                        SUM(CASE WHEN ' . $enCartera . ' THEN b.valor ELSE 0 END) AS valor_en_cartera
@@ -1385,7 +1403,7 @@ final class Bien
      * y cuántas de otros lotes ya debían haberse descargado. Las unidades del lote $loteId no
      * cuentan aquí (son las que se verifican).
      *  - en_cartera: activas o en reparación, fuera de "Sin cartera".
-     *  - aun_sin_descargar: reintegradas que la Alcaldía todavía no tenía para descargar (sin
+     *  - aun_sin_descargar: reintegradas o trasladadas que la Alcaldía todavía no tenía para descargar (sin
      *    lote, en un lote pendiente o entregado después de la fecha de la cartera).
      *  - en_otros_lotes / otros_lotes: reintegradas en otros lotes ya entregados en esa fecha.
      *
@@ -1397,16 +1415,17 @@ final class Bien
         if ($placas === []) {
             return [];
         }
-        $entregadoAntes = 'b.estado = "reintegrado" AND m.lote_reintegro_id <> ? AND l.estado = "reintegrado" AND l.reintegrado_fecha <= ?';
+        $salio = 'b.estado IN ("reintegrado", "trasladado")';
+        $entregadoAntes = $salio . ' AND m.lote_reintegro_id <> ? AND l.estado = "reintegrado" AND l.reintegrado_fecha <= ?';
         $stmt = Database::connection()->prepare(
             'SELECT b.lote AS placa,
                     SUM(CASE WHEN ' . self::sqlUnidadEnCartera() . ' THEN 1 ELSE 0 END) AS en_cartera,
-                    SUM(CASE WHEN b.estado = "reintegrado" AND (m.lote_reintegro_id IS NULL OR m.lote_reintegro_id <> ?)
+                    SUM(CASE WHEN ' . $salio . ' AND (m.lote_reintegro_id IS NULL OR m.lote_reintegro_id <> ?)
                               AND (l.id IS NULL OR l.estado <> "reintegrado" OR l.reintegrado_fecha > ?) THEN 1 ELSE 0 END) AS aun_sin_descargar,
                     SUM(CASE WHEN ' . $entregadoAntes . ' THEN 1 ELSE 0 END) AS en_otros_lotes,
                     GROUP_CONCAT(DISTINCT CASE WHEN ' . $entregadoAntes . ' THEN l.id END ORDER BY l.id) AS otros_lotes
              FROM bienes b
-             LEFT JOIN movimientos m ON m.id = (SELECT MAX(m2.id) FROM movimientos m2 WHERE m2.bien_id = b.id AND m2.tipo = "reintegro")
+             LEFT JOIN movimientos m ON m.id = (SELECT MAX(m2.id) FROM movimientos m2 WHERE m2.bien_id = b.id AND m2.tipo IN ("reintegro", "traslado_externo"))
              LEFT JOIN lotes_reintegro l ON l.id = m.lote_reintegro_id
              WHERE b.institucion_id = ? AND b.lote IN (' . implode(',', array_fill(0, count($placas), '?')) . ')
              GROUP BY b.lote'
@@ -1440,6 +1459,7 @@ final class Bien
                     COUNT(*) AS total,
                     SUM(CASE WHEN ' . self::sqlUnidadEnCartera() . ' THEN 1 ELSE 0 END) AS en_cartera,
                     SUM(CASE WHEN b.estado = "reintegrado" THEN 1 ELSE 0 END) AS reintegradas,
+                    SUM(CASE WHEN b.estado = "trasladado" THEN 1 ELSE 0 END) AS trasladadas,
                     SUM(CASE WHEN b.estado = "dado_de_baja" THEN 1 ELSE 0 END) AS dadas_de_baja,
                     SUM(CASE WHEN ' . self::sqlUnidadEnCartera() . ' THEN b.valor ELSE 0 END) AS valor_en_cartera
              FROM bienes b

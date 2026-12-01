@@ -42,7 +42,7 @@ final class ActaACargo
                JOIN asignaciones a ON a.bien_id = b.id AND a.activa = 1
                LEFT JOIN espacios e ON e.id = a.espacio_id
                LEFT JOIN categorias_bienes c ON c.id = b.categoria_id
-              WHERE b.institucion_id = ? AND b.estado NOT IN ('reintegrado', 'dado_de_baja')
+              WHERE b.institucion_id = ? AND b.estado NOT IN ('reintegrado', 'trasladado', 'dado_de_baja')
                 AND " . Bien::sqlRespondePor() . "
               ORDER BY (a.usuario_responsable_id IS NULL), e.nombre, b.codigo_identificacion"
         );

@@ -89,9 +89,9 @@ final class ReintegroUnidadesService
             ];
         }
 
-        if ($bien['estado'] === 'reintegrado') {
-            return ['titulo' => "El bien {$codigo} ya está reintegrado",
-                'detalle' => 'No queda nada por reintegrar. Si fue un error, el rector puede reactivarlo desde su ficha.', 'acciones' => [$verBien]];
+        if (in_array($bien['estado'], Bien::ESTADOS_SALIDA, true)) {
+            return ['titulo' => "El bien {$codigo} ya está " . mb_strtolower(Bien::etiquetaEstado((string) $bien['estado'])),
+                'detalle' => 'Ya salió de la institución. Si fue un error, el rector puede reactivarlo desde su ficha.', 'acciones' => [$verBien]];
         }
         if ($bien['estado'] === 'dado_de_baja') {
             return ['titulo' => "El bien {$codigo} fue dado de baja", 'detalle' => 'Un bien dado de baja ya no se reintegra.', 'acciones' => [$verBien]];
@@ -145,7 +145,7 @@ final class ReintegroUnidadesService
      *
      * @return array{lote: array<string, mixed>, ubicaciones: list<array<string, mixed>>, motivo: ?string, bienResumen: ?array}|null
      */
-    public static function resumen(int $institucionId, string $lote): ?array
+    public static function resumen(int $institucionId, string $lote, string $salida = 'reintegro'): ?array
     {
         $resumen = Bien::resumenDeLote($institucionId, $lote);
         if ($resumen === null) {
@@ -165,10 +165,10 @@ final class ReintegroUnidadesService
         }
 
         // Misma regla que cualquier reintegro (categoría asignada y distinta de "Sin cartera").
-        $motivo = Bien::motivoNoReintegrable([
+        $motivo = Bien::guiaNoReintegrable([
             'estado' => 'activo', 'lote' => $lote,
             'categoria_id' => $resumen['categoria_id'], 'categoria_nombre' => $resumen['categoria_nombre'],
-        ], false);
+        ], false, $salida)['motivo'] ?? null;
 
         return ['lote' => $resumen, 'ubicaciones' => $ubicaciones, 'motivo' => $motivo, 'bienResumen' => Bien::resumenDeCodigo($institucionId, $lote)];
     }
@@ -214,36 +214,7 @@ final class ReintegroUnidadesService
         $observacionMovimiento = "Reintegro por cantidad de la placa {$lote}" . ($observaciones !== '' ? ". {$observaciones}" : '');
 
         return Database::transaccion(static function () use ($institucionId, $lote, $pedidas, $total, $fecha, $destino, $observaciones, $observacionMovimiento, $generarLote): array {
-            $nombres = self::nombresDeUbicaciones($institucionId, $lote);
-            $movimientos = [];
-
-            foreach ($pedidas as $clave => $cantidad) {
-                $grupo = self::parsearClaveGrupo($clave);
-                if ($grupo === null) {
-                    throw new ErrorGuiado('Una de las ubicaciones del formulario ya no existe (cambió mientras tenías la página abierta).',
-                        'Vuelve a abrir la placa desde «Reintegrar por cantidad» y escribe de nuevo las cantidades.');
-                }
-
-                $unidades = Bien::unidadesDeLoteParaReintegrar($institucionId, $lote, $grupo['espacio'], $grupo['usuario'], $grupo['sin_asignar'], $cantidad);
-                if (count($unidades) < $cantidad) {
-                    $donde = $nombres[$clave] ?? 'esa ubicación';
-                    throw new ErrorGuiado("En {$donde} solo quedan " . count($unidades) . " unidad(es) de la placa {$lote} y pediste {$cantidad}. No se aplicó ningún cambio.",
-                        'Escribe una cantidad igual o menor a la que queda en cada ubicación y vuelve a pulsar «Reintegrar».');
-                }
-
-                foreach ($unidades as $bienId) {
-                    $bien = Bien::find($bienId);
-                    if ($bien === null) {
-                        throw new ErrorGuiado('Una de las unidades ya no existe (cambió mientras tenías la página abierta). No se aplicó ningún cambio.',
-                            'Vuelve a abrir la placa desde «Reintegrar por cantidad»: verás las cantidades actualizadas.');
-                    }
-                    $movimientos[] = ReintegroService::reintegrar($bien, Asignacion::activaDe($bienId), $fecha, $destino, $observacionMovimiento,
-                        ['placa' => $lote, 'por_cantidad' => true], false);
-                }
-            }
-
-            // El renglón de la cartera de la placa, una sola vez al final (no por cada unidad).
-            $resumen = RenglonDePlaca::sincronizar($institucionId, $lote, "Reintegro por cantidad de la placa {$lote}");
+            ['movimientos' => $movimientos, 'resumen' => $resumen] = self::sacarUnidades('reintegro', $institucionId, $lote, $pedidas, $fecha, $destino, $observacionMovimiento);
 
             $lotes = $generarLote
                 ? LoteReintegroService::generarPorCategoria($institucionId, $movimientos,
@@ -252,6 +223,109 @@ final class ReintegroUnidadesService
 
             return ['reintegradas' => count($movimientos), 'lotes' => $lotes, 'resumen' => $resumen];
         });
+    }
+
+    /**
+     * Traslado POR CANTIDAD a otra entidad: las mismas unidades y reglas que el reintegro por
+     * cantidad, pero quedan "trasladadas" y van siempre a un lote de traslado con el receptor
+     * (comprobante FO-ADMI-009 marcado en TRASLADO). Todo o nada.
+     *
+     * @param array<mixed> $cantidadesPorUbicacion clave de ubicación => cantidad
+     * @param array<mixed> $receptor nombre, dependencia y documento de quien recibe (sin validar)
+     * @return array{trasladadas: int, lote: int, resumen: ?array{antes: string, despues: string, reintegrado: bool, reactivado: bool}}
+     */
+    public static function trasladar(int $institucionId, string $lote, array $cantidadesPorUbicacion, array $receptor, string $fecha, ?string $observaciones): array
+    {
+        if ($error = FechaMovimiento::error($fecha)) {
+            throw new ErrorGuiado('Fecha del traslado: ' . $error, 'Elige una fecha entre el 01/01/2000 y hoy y vuelve a pulsar «Trasladar».',
+                null, ['fecha' => 'Elige una fecha válida.']);
+        }
+        $receptor = TrasladoService::receptorValido($receptor);
+        $observaciones = TrasladoService::observacionesValidas($observaciones);
+        $pedidas = self::cantidadesValidas($cantidadesPorUbicacion, 'traslado');
+        $total = array_sum($pedidas);
+        $observacionMovimiento = "Traslado por cantidad de la placa {$lote}" . ($observaciones !== null ? ". {$observaciones}" : '');
+
+        return Database::transaccion(static function () use ($institucionId, $lote, $pedidas, $total, $fecha, $receptor, $observaciones, $observacionMovimiento): array {
+            ['movimientos' => $movimientos, 'resumen' => $resumen] = self::sacarUnidades('traslado', $institucionId, $lote, $pedidas, $fecha,
+                TrasladoService::destinoTexto($receptor), $observacionMovimiento);
+            $loteId = LoteReintegroService::crearLoteDeTraslado($institucionId, $movimientos, $receptor, $fecha,
+                "Placa {$lote}: {$total} " . ($total === 1 ? 'unidad' : 'unidades'), $observaciones);
+
+            return ['trasladadas' => count($movimientos), 'lote' => $loteId, 'resumen' => $resumen];
+        });
+    }
+
+    /**
+     * Saca de la institución las unidades pedidas en cada ubicación (los últimos
+     * consecutivos), por reintegro o por traslado, y pone al día el renglón de la placa una
+     * sola vez al final. Va dentro de la transacción del llamador.
+     *
+     * @param array<string, int> $pedidas clave de ubicación => cantidad
+     * @return array{movimientos: list<int>, resumen: ?array{antes: string, despues: string, reintegrado: bool, reactivado: bool}}
+     */
+    private static function sacarUnidades(string $salida, int $institucionId, string $lote, array $pedidas, string $fecha, string $destino, string $observacionMovimiento): array
+    {
+        $traslado = $salida === 'traslado';
+        $pantalla = $traslado ? '«Trasladar por cantidad»' : '«Reintegrar por cantidad»';
+        $boton = $traslado ? '«Trasladar»' : '«Reintegrar»';
+        $nombres = self::nombresDeUbicaciones($institucionId, $lote);
+        $movimientos = [];
+
+        foreach ($pedidas as $clave => $cantidad) {
+            $grupo = self::parsearClaveGrupo($clave);
+            if ($grupo === null) {
+                throw new ErrorGuiado('Una de las ubicaciones del formulario ya no existe (cambió mientras tenías la página abierta).',
+                    "Vuelve a abrir la placa desde {$pantalla} y escribe de nuevo las cantidades.");
+            }
+
+            $unidades = Bien::unidadesDeLoteParaReintegrar($institucionId, $lote, $grupo['espacio'], $grupo['usuario'], $grupo['sin_asignar'], $cantidad);
+            if (count($unidades) < $cantidad) {
+                $donde = $nombres[$clave] ?? 'esa ubicación';
+                throw new ErrorGuiado("En {$donde} solo quedan " . count($unidades) . " unidad(es) de la placa {$lote} y pediste {$cantidad}. No se aplicó ningún cambio.",
+                    "Escribe una cantidad igual o menor a la que queda en cada ubicación y vuelve a pulsar {$boton}.");
+            }
+
+            foreach ($unidades as $bienId) {
+                $bien = Bien::find($bienId);
+                if ($bien === null) {
+                    throw new ErrorGuiado('Una de las unidades ya no existe (cambió mientras tenías la página abierta). No se aplicó ningún cambio.',
+                        "Vuelve a abrir la placa desde {$pantalla}: verás las cantidades actualizadas.");
+                }
+                $extra = ['placa' => $lote, 'por_cantidad' => true];
+                $movimientos[] = $traslado
+                    ? ReintegroService::trasladar($bien, Asignacion::activaDe($bienId), $fecha, $destino, $observacionMovimiento, $extra, false)
+                    : ReintegroService::reintegrar($bien, Asignacion::activaDe($bienId), $fecha, $destino, $observacionMovimiento, $extra, false);
+            }
+        }
+
+        // El renglón de la cartera de la placa, una sola vez al final (no por cada unidad).
+        $resumen = RenglonDePlaca::sincronizar($institucionId, $lote, ($traslado ? 'Traslado' : 'Reintegro') . " por cantidad de la placa {$lote}");
+
+        return ['movimientos' => $movimientos, 'resumen' => $resumen];
+    }
+
+    /**
+     * La misma explicación de explicarSinResultados(), con las palabras y los enlaces de
+     * «Trasladar por cantidad» (la regla es la misma).
+     *
+     * @param array{titulo: string, detalle: string, acciones: list<array{texto: string, url: string}>} $explicacion
+     * @return array{titulo: string, detalle: string, acciones: list<array{texto: string, url: string}>}
+     */
+    public static function explicacionParaTraslado(array $explicacion): array
+    {
+        $cambios = [
+            '/reintegros/unidades' => '/traslados/unidades', '/reintegros' => '/traslados',
+            'Reintegrar por cantidad' => 'Trasladar por cantidad', 'reintegrar por cantidad' => 'trasladar por cantidad',
+            'Ir a Reintegrar bienes' => 'Ir a Trasladar a otra entidad', 'Buscar en Reintegrar bienes' => 'Buscar en Trasladar a otra entidad',
+            'Reintegrarlo en Reintegrar bienes' => 'Trasladarlo en Trasladar a otra entidad', 'Reintegrar bienes' => 'Trasladar a otra entidad',
+            'se reintegran a la Alcaldía' => 'se trasladan', 'se reintegran' => 'se trasladan', 'se reintegra' => 'se traslada',
+            'reintegras' => 'trasladas',
+        ];
+        $acciones = array_map(static fn (array $a): array => ['texto' => strtr($a['texto'], $cambios), 'url' => strtr($a['url'], $cambios)],
+            $explicacion['acciones']);
+
+        return ['titulo' => strtr($explicacion['titulo'], $cambios), 'detalle' => strtr($explicacion['detalle'], $cambios), 'acciones' => $acciones];
     }
 
     /**
@@ -287,7 +361,7 @@ final class ReintegroUnidadesService
      * @param array<mixed> $cantidades
      * @return array<string, int>
      */
-    public static function cantidadesValidas(array $cantidades): array
+    public static function cantidadesValidas(array $cantidades, string $salida = 'reintegro'): array
     {
         $validas = [];
         foreach ($cantidades as $clave => $valor) {
@@ -301,7 +375,8 @@ final class ReintegroUnidadesService
             $validas[(string) $clave] = (int) $texto;
         }
         if ($validas === []) {
-            throw new ErrorGuiado('No escribiste cuántas unidades reintegrar.', 'Escribe la cantidad en la ubicación de donde salen las unidades (al menos 1) y vuelve a pulsar «Reintegrar».');
+            throw new ErrorGuiado($salida === 'traslado' ? 'No escribiste cuántas unidades trasladar.' : 'No escribiste cuántas unidades reintegrar.',
+                'Escribe la cantidad en la ubicación de donde salen las unidades (al menos 1) y vuelve a pulsar ' . ($salida === 'traslado' ? '«Trasladar»' : '«Reintegrar»') . '.');
         }
 
         return $validas;

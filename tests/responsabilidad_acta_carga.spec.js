@@ -93,7 +93,7 @@ test('el acta trae los bienes individuales y los grupales del funcionario, con t
     // El total coincide con lo que la base dice que responde el docente.
     const filaTotal = hoja.find((f) => typeof f[0] === 'string' && f[0].startsWith('TOTAL:'));
     const [cantidad, valor] = bd(`SELECT COUNT(*), ROUND(SUM(b.valor)) FROM bienes b JOIN asignaciones a ON a.bien_id = b.id AND a.activa = 1
-        WHERE b.institucion_id = ${inst} AND b.estado NOT IN ('reintegrado', 'dado_de_baja')
+        WHERE b.institucion_id = ${inst} AND b.estado NOT IN ('reintegrado', 'trasladado', 'dado_de_baja')
           AND (a.usuario_responsable_id = ${d.usuarios.docente.id} OR (a.usuario_responsable_id IS NULL AND EXISTS (
                SELECT 1 FROM espacio_responsables er WHERE er.espacio_id = a.espacio_id AND er.usuario_id = ${d.usuarios.docente.id})))`)
         .split('\t').map(Number);

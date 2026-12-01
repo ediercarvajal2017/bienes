@@ -91,6 +91,7 @@ $puedeVer = static function (array $item): bool {
         'activo' => ['Activos', 'sigebi-estado-activo'],
         'en_reparacion' => ['En reparación', 'sigebi-estado-reparacion'],
         'reintegrado' => ['Reintegrados', 'sigebi-estado-reintegrado'],
+        'trasladado' => ['Trasladados', 'sigebi-estado-trasladado'],
         'dado_de_baja' => ['Dados de baja', 'sigebi-estado-baja'],
     ];
     $maxCategoria = max(1, ...array_column($cifras['categorias'], 'cantidad'));

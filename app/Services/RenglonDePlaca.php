@@ -45,8 +45,9 @@ final class RenglonDePlaca
             $bien = $calculo['bien'];
             ['descripcion' => $descripcion, 'valor' => $valor, 'estado' => $estadoNuevo, 'quedan' => $quedan] = $calculo;
             $estadoAntes = (string) $bien['estado'];
-            $reintegrado = $estadoNuevo === 'reintegrado' && $estadoAntes !== 'reintegrado';
-            $reactivado = $estadoAntes === 'reintegrado' && $estadoNuevo === 'activo';
+            // "reintegrado": salieron todas (por reintegro o por traslado a otra entidad).
+            $reintegrado = in_array($estadoNuevo, Bien::ESTADOS_SALIDA, true) && !in_array($estadoAntes, Bien::ESTADOS_SALIDA, true);
+            $reactivado = in_array($estadoAntes, Bien::ESTADOS_SALIDA, true) && $estadoNuevo === 'activo';
             Bien::actualizarResumenDeCodigo((int) $bien['id'], $descripcion, $valor, $estadoNuevo);
             if ($reintegrado) {
                 Asignacion::cerrarActivasDe((int) $bien['id']);
@@ -54,7 +55,9 @@ final class RenglonDePlaca
             Auditoria::registrar(Auth::id(), $institucionId, 'editar', 'bien', (int) $bien['id'],
                 ['descripcion' => $bien['descripcion'], 'valor' => $bien['valor'], 'estado' => $estadoAntes],
                 ['descripcion' => $descripcion, 'valor' => $valor, 'estado' => $estadoNuevo,
-                    'motivo' => "{$motivo}: " . ($reintegrado ? 'se reintegraron todas las unidades de la placa ' . $lote : "quedan {$quedan} en cartera")]);
+                    'motivo' => "{$motivo}: " . ($reintegrado
+                        ? ($estadoNuevo === 'trasladado' ? 'se trasladaron' : 'se reintegraron') . ' todas las unidades de la placa ' . $lote
+                        : "quedan {$quedan} en cartera")]);
 
             return ['antes' => (string) $bien['descripcion'], 'despues' => $descripcion, 'reintegrado' => $reintegrado, 'reactivado' => $reactivado];
         });
@@ -66,7 +69,7 @@ final class RenglonDePlaca
      * con FOR UPDATE (dentro de una transacción).
      *
      * @return array{bien: array<string, mixed>, descripcion: string, valor: float, estado: string, quedan: int,
-     *     reintegradas: int, reintegroPropio: bool, cambia: bool}|null
+     *     reintegradas: int, trasladadas: int, reintegroPropio: bool, cambia: bool}|null
      */
     public static function calcular(int $institucionId, string $lote, bool $bloquear = false): ?array
     {
@@ -79,7 +82,9 @@ final class RenglonDePlaca
         $quedan = (int) $estado['en_cartera'];
         $cantidadDice = self::cantidadQueDice((string) $bien['descripcion']);
         $reintegroPropio = self::salioPorReintegroPropio((int) $bien['id']);
-        $estadoNuevo = self::estadoQueCorresponde((string) $bien['estado'], $quedan, (int) $estado['reintegradas'], $reintegroPropio);
+        $salidas = (int) $estado['reintegradas'] + (int) $estado['trasladadas'];
+        $estadoSalida = $quedan === 0 && $salidas > 0 ? self::estadoDeLaUltimaSalida($institucionId, $lote) : 'reintegrado';
+        $estadoNuevo = self::estadoQueCorresponde((string) $bien['estado'], $quedan, $salidas, $reintegroPropio, $estadoSalida);
         // Solo cambia si cambia la cantidad o el estado: un renglón al día no se reescribe
         // (ni su valor, aunque no coincida con la suma de sus unidades).
         $cambia = $cantidadDice !== $quedan || $estadoNuevo !== (string) $bien['estado'];
@@ -93,6 +98,7 @@ final class RenglonDePlaca
             'estado' => $estadoNuevo,
             'quedan' => $quedan,
             'reintegradas' => (int) $estado['reintegradas'],
+            'trasladadas' => (int) $estado['trasladadas'],
             'reintegroPropio' => $reintegroPropio,
             'cambia' => $cambia,
         ];
@@ -121,19 +127,20 @@ final class RenglonDePlaca
      * El estado que le corresponde al renglón:
      *  - quedan unidades: sigue en circulación; si MIA lo había sacado (Reintegrado, sin
      *    reintegro propio), vuelve a Activo (se reactivó una unidad o volvió a su categoría);
-     *  - no queda ninguna y alguna se reintegró: Reintegrado;
+     *  - no queda ninguna y alguna se reintegró o se trasladó a otra entidad: el estado de la
+     *    última salida ($estadoSalida: Reintegrado o Trasladado);
      *  - no queda ninguna y ninguna se reintegró (todas pasaron a "Sin cartera"): no cambia
      *    (se revisa a mano: database/correcciones/renglon_placa_en_cero.php lo lista).
      * Un renglón que el usuario reintegró aparte (con su propio movimiento, antes de v1.2.31)
      * no se reactiva solo: tiene un reintegro registrado.
      */
-    public static function estadoQueCorresponde(string $estadoActual, int $quedan, int $reintegradas, bool $reintegroPropio): string
+    public static function estadoQueCorresponde(string $estadoActual, int $quedan, int $reintegradas, bool $reintegroPropio, string $estadoSalida = 'reintegrado'): string
     {
         if ($quedan > 0) {
-            return $estadoActual === 'reintegrado' && !$reintegroPropio ? 'activo' : $estadoActual;
+            return in_array($estadoActual, Bien::ESTADOS_SALIDA, true) && !$reintegroPropio ? 'activo' : $estadoActual;
         }
         if (in_array($estadoActual, Bien::ESTADOS_REINTEGRABLES, true) && $reintegradas > 0) {
-            return 'reintegrado';
+            return $estadoSalida;
         }
 
         return $estadoActual;
@@ -197,14 +204,31 @@ final class RenglonDePlaca
         return $quedan > 0 ? (float) $estadoLote['valor_en_cartera'] / $quedan : 0.0;
     }
 
-    /** ¿Su último reintegro o reactivación propio es un reintegro? (lo reintegró el usuario aparte) */
+    /**
+     * ¿Su última salida o reactivación propia es una salida (reintegro o traslado a otra
+     * entidad)? (lo sacó el usuario aparte, no sus unidades)
+     */
     private static function salioPorReintegroPropio(int $bienId): bool
     {
         $stmt = Database::connection()->prepare(
-            "SELECT tipo FROM movimientos WHERE bien_id = ? AND tipo IN ('reintegro', 'reactivacion') ORDER BY id DESC LIMIT 1"
+            "SELECT tipo FROM movimientos WHERE bien_id = ? AND tipo IN ('reintegro', 'traslado_externo', 'reactivacion') ORDER BY id DESC LIMIT 1"
         );
         $stmt->execute([$bienId]);
+        $tipo = $stmt->fetchColumn();
 
-        return $stmt->fetchColumn() === 'reintegro';
+        return $tipo === 'reintegro' || $tipo === 'traslado_externo';
+    }
+
+    /** Estado del renglón cuando ya no queda ninguna unidad: el de la salida más reciente de sus unidades. */
+    private static function estadoDeLaUltimaSalida(int $institucionId, string $lote): string
+    {
+        $stmt = Database::connection()->prepare(
+            "SELECT m.tipo FROM movimientos m JOIN bienes b ON b.id = m.bien_id
+             WHERE b.institucion_id = ? AND b.lote = ? AND m.tipo IN ('reintegro', 'traslado_externo')
+             ORDER BY m.id DESC LIMIT 1"
+        );
+        $stmt->execute([$institucionId, $lote]);
+
+        return $stmt->fetchColumn() === 'traslado_externo' ? 'trasladado' : 'reintegrado';
     }
 }

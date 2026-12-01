@@ -7,9 +7,15 @@ use App\Core\View;
 use App\Helpers\FechaMovimiento;
 use App\Models\LoteReintegro;
 
+// La misma pantalla sirve a los lotes de reintegro (/reintegros/lotes) y a los de traslado
+// a otra entidad (/traslados/lotes): en un traslado, «reintegrado» se lee «Entregado».
+$tipo ??= 'reintegro';
+$esTraslado = $tipo === 'traslado';
+$base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
+$entregados = $esTraslado ? 'entregados' : 'reintegrados';
 $pestanas = [
     'pendiente' => 'Pendientes',
-    'reintegrado' => 'Reintegrados',
+    'reintegrado' => $esTraslado ? 'Entregados' : 'Reintegrados',
     'unificado' => 'Unificados',
     'todos' => 'Todos',
 ];
@@ -17,9 +23,9 @@ $conteos['todos'] = array_sum($conteos);
 
 // Parámetros actuales (sin vacíos) para armar enlaces que conserven los filtros.
 $parametros = array_filter(['estado' => $pestana] + $filtros, static fn ($v): bool => $v !== null && $v !== '');
-$url = static fn (array $cambios = []): string => Url::to('/reintegros/lotes') . '?'
+$url = static fn (array $cambios = []): string => Url::to($base) . '?'
     . http_build_query(array_filter($cambios + $parametros, static fn ($v): bool => $v !== null && $v !== ''));
-$urlRegreso = '/reintegros/lotes?' . http_build_query($parametros + ['pagina' => $pagina, 'porPagina' => $porPagina]);
+$urlRegreso = $base . '?' . http_build_query($parametros + ['pagina' => $pagina, 'porPagina' => $porPagina]);
 
 $hayPendientesEnPagina = (bool) array_filter($lotes, static fn (array $l): bool => $l['estado'] === 'pendiente');
 $hayFiltros = $filtros['categoria'] !== null || $filtros['desde'] !== null || $filtros['hasta'] !== null;
@@ -27,6 +33,10 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
 ?>
 <?php ob_start(); ?>
     <div class="d-flex gap-2">
+        <?php if ($esTraslado): ?>
+            <a href="<?= Url::to('/traslados/unidades') ?>" class="btn btn-sm btn-outline-secondary">Trasladar por cantidad</a>
+            <a href="<?= Url::to('/traslados') ?>" class="btn btn-sm btn-primary"><?= icono('traslado', 'me-1') ?>Trasladar bienes</a>
+        <?php else: ?>
         <a href="<?= Url::to('/reintegros') ?>" class="btn btn-sm btn-outline-secondary">Ir a reintegrar</a>
         <a href="<?= Url::to('/reintegros/lotes/generar') ?>" class="btn btn-sm btn-primary position-relative">
             <?= icono('crear', 'me-1') ?>Generar lote
@@ -34,8 +44,13 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                 <span class="badge cuenta-pestana cuenta-pendiente"><?= $pendientesDeLote ?></span>
             <?php endif; ?>
         </a>
+        <?php endif; ?>
     
+<?php if ($esTraslado): ?>
+<?= ui('encabezado_pagina', ['titulo' => 'Lotes de traslado', 'icono' => 'traslado', 'ayuda' => \App\Helpers\AyudaCampo::boton('lotes_traslado'), 'subtitulo' => 'Cada lote es un traslado a otra entidad, con quien recibe y su comprobante FO-ADMI-009 (Excel) marcado en TRASLADO. Cuando entregues los bienes, márcalo como entregado.', 'acciones' => (string) ob_get_clean()]) ?>
+<?php else: ?>
 <?= ui('encabezado_pagina', ['titulo' => 'Lotes de reintegro', 'icono' => 'reintegro', 'ayuda' => \App\Helpers\AyudaCampo::boton('lotes'), 'subtitulo' => 'Cada lote agrupa reintegros de una categoría para entregarlos a la Alcaldía con el comprobante FO-ADMI-009 (Excel). Puedes unificar varios lotes pendientes; cuando los entregues, márcalos como reintegrados.', 'acciones' => (string) ob_get_clean()]) ?>
+<?php endif; ?>
 </div>
 
 
@@ -59,7 +74,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
     <?php endforeach; ?>
 </ul>
 
-<form method="get" action="<?= Url::to('/reintegros/lotes') ?>" class="row g-2 align-items-end mb-3">
+<form method="get" action="<?= Url::to($base) ?>" class="row g-2 align-items-end mb-3">
     <input type="hidden" name="estado" value="<?= $e($pestana) ?>">
     <div class="col-12 col-sm-4 col-md-3">
         <?= \App\Helpers\AyudaCampo::etiqueta('filtroCategoria', 'Categoría', 'lotes_categoria') ?>
@@ -82,7 +97,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
     <div class="col-12 col-sm-auto d-flex gap-2">
         <button type="submit" class="btn btn-sm btn-outline-secondary"><?= icono('filtrar', 'me-1') ?>Filtrar</button>
         <?php if ($hayFiltros): ?>
-            <a href="<?= $e(Url::to('/reintegros/lotes') . '?estado=' . $pestana) ?>" class="btn btn-sm btn-link">Quitar filtros</a>
+            <a href="<?= $e(Url::to($base) . '?estado=' . $pestana) ?>" class="btn btn-sm btn-link">Quitar filtros</a>
         <?php endif; ?>
     </div>
 </form>
@@ -92,8 +107,8 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
         <?= match (true) {
             $hayFiltros => 'Ningún lote coincide con los filtros.',
             $pestana === 'pendiente' => 'No hay lotes pendientes de entregar.',
-            $pestana === 'reintegrado' => 'Todavía no has marcado ningún lote como reintegrado.',
-            default => 'Todavía no se ha generado ningún lote.',
+            $pestana === 'reintegrado' => "Todavía no has marcado ningún lote como {$entregados}.",
+            default => $esTraslado ? 'Todavía no se ha registrado ningún traslado.' : 'Todavía no se ha generado ningún lote.',
         } ?>
     </p>
 <?php else: ?>
@@ -103,7 +118,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
         'urlBase' => $url(),
     ]); ?>
 
-    <form method="post" action="<?= Url::to('/reintegros/lotes/marcar-reintegrados') ?>" id="formLotes">
+    <form method="post" action="<?= Url::to($esTraslado ? '/traslados/lotes/marcar-entregados' : '/reintegros/lotes/marcar-reintegrados') ?>" id="formLotes">
         <?= Csrf::field() ?>
         <input type="hidden" name="volver" value="<?= $e($urlRegreso) ?>">
 
@@ -112,7 +127,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
             'lote' => ['Lote', ['de menor a mayor', 'de mayor a menor']],
             'fecha' => ['Fecha del lote', ['de la más antigua a la más reciente', 'de la más reciente a la más antigua']],
             'bienes' => ['Bienes', ['de menor a mayor', 'de mayor a menor']],
-            'estado' => ['Estado', ['de pendientes a reintegrados', 'de reintegrados a pendientes']],
+            'estado' => ['Estado', ["de pendientes a {$entregados}", "de {$entregados} a pendientes"]],
         ]; ?>
         <?= ui('filtros_activos', ['filtros' => filtro_orden($columnasOrden)]) ?>
         <div data-navegable data-columnas-fijas="2" class="table-responsive">
@@ -128,7 +143,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                     <?= th_orden('fecha', $columnasOrden) ?>
                     <?php if (Auth::esSuperusuario()): ?><th>Institución</th><?php endif; ?>
                     <th>Categoría</th>
-                    <th>Fechas de reintegro</th>
+                    <th><?= $esTraslado ? 'Fechas de traslado' : 'Fechas de reintegro' ?></th>
                     <?= th_orden('bienes', $columnasOrden, 'text-end') ?>
                     <?= th_orden('estado', $columnasOrden) ?>
                     <th></th>
@@ -141,7 +156,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                     $desde = $l['reintegro_desde'];
                     $hasta = $l['reintegro_hasta'];
                     ?>
-                    <tr data-url="<?= Url::to('/reintegros/lotes/' . $l['id']) ?>">
+                    <tr data-url="<?= Url::to($base . '/' . $l['id']) ?>">
                         <td data-label="Seleccionar">
                             <?php if ($l['estado'] === 'pendiente'): ?>
                                 <input type="checkbox" name="lotes[]" value="<?= (int) $l['id'] ?>" class="form-check-input casilla-lote"
@@ -150,6 +165,9 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                         </td>
                         <td data-label="Lote">
                             <span class="mono fw-semibold">#<?= (int) $l['id'] ?></span>
+                            <?php if ($esTraslado && !empty($l['recibe_dependencia'])): ?>
+                                <div class="small">Recibe: <?= $e($l['recibe_dependencia']) ?> · <?= $e($l['recibe_nombre']) ?></div>
+                            <?php endif; ?>
                             <?php if (!empty($l['destino_texto'])): ?>
                                 <div class="text-muted small"><?= $e($l['destino_texto']) ?></div>
                             <?php endif; ?>
@@ -166,12 +184,12 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                                 <?php if (count($categoriasLote) > 1): ?><span class="text-muted small">(mixto)</span><?php endif; ?>
                             <?php endif; ?>
                         </td>
-                        <td class="text-muted mono small" data-label="Fechas de reintegro">
+                        <td class="text-muted mono small" data-label="<?= $esTraslado ? 'Fechas de traslado' : 'Fechas de reintegro' ?>">
                             <?= $desde === null ? '—' : $e($desde) . ($hasta !== $desde ? ' → ' . $e($hasta) : '') ?>
                         </td>
                         <td class="text-end" data-label="Bienes"><?= (int) $l['total_bienes'] ?></td>
                         <td data-label="Estado">
-                            <?= ui('insignia_estado', ['tipo' => 'lote', 'estado' => (string) $l['estado']]) ?>
+                            <?= ui('insignia_estado', ['tipo' => $esTraslado ? 'lote_traslado' : 'lote', 'estado' => (string) $l['estado']]) ?>
                             <div class="small text-muted">
                                 <?php if ($l['estado'] === 'pendiente'): ?>
                                     <?= $e(FechaMovimiento::antiguedad((string) $l['fecha'])) ?>
@@ -179,14 +197,14 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                                     Entregado el <span class="mono"><?= $e($l['reintegrado_fecha']) ?></span>
                                 <?php elseif (!empty($l['lotes_destino'])): ?>
                                     En
-                                    <?php foreach (explode(',', (string) $l['lotes_destino']) as $i => $destinoId): ?><?= $i > 0 ? ', ' : '' ?><a href="<?= Url::to('/reintegros/lotes/' . (int) $destinoId) ?>">#<?= (int) $destinoId ?></a><?php endforeach; ?>
+                                    <?php foreach (explode(',', (string) $l['lotes_destino']) as $i => $destinoId): ?><?= $i > 0 ? ', ' : '' ?><a href="<?= Url::to($base . '/' . (int) $destinoId) ?>">#<?= (int) $destinoId ?></a><?php endforeach; ?>
                                 <?php endif; ?>
                             </div>
                         </td>
                         <td class="text-end text-nowrap">
-                            <a href="<?= Url::to('/reintegros/lotes/' . $l['id']) ?>" class="btn btn-sm btn-outline-secondary">Ver</a>
+                            <a href="<?= Url::to($base . '/' . $l['id']) ?>" class="btn btn-sm btn-outline-secondary">Ver</a>
                             <?php if ($l['estado'] !== 'unificado'): ?>
-                                <a href="<?= Url::to('/reintegros/lotes/' . $l['id'] . '/formato.xlsx') ?>" class="btn btn-sm btn-outline-secondary" title="Descargar comprobante FO-ADMI-009 (Excel)">
+                                <a href="<?= Url::to($base . '/' . $l['id'] . '/formato.xlsx') ?>" class="btn btn-sm btn-outline-secondary" title="Descargar comprobante FO-ADMI-009 (Excel)">
                                     <?= icono('exportar_excel', 'me-1') ?>Excel
                                 </a>
                             <?php endif; ?>
@@ -205,20 +223,24 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
             <div class="accion-fija-movil">
                 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
                     <button type="button" class="btn btn-outline-secondary" id="botonMostrarMarcar" disabled aria-expanded="false" aria-controls="panelMarcar">
-                        <?= icono('guardar', 'me-1') ?>Marcar como reintegrados (<span class="contador-lotes">0</span>)
+                        <?= icono('guardar', 'me-1') ?>Marcar como <?= $entregados ?> (<span class="contador-lotes">0</span>)
                     </button>
+                    <?php if (!$esTraslado): ?>
                     <button type="button" class="btn btn-outline-secondary" id="botonUnificar" disabled
                             data-url="<?= Url::to('/reintegros/lotes/unificar') ?>"
                             title="Juntar los lotes elegidos y dejarlos separados en un lote por categoría">
                         <?= icono('agrupar', 'me-1') ?>Unificar por categoría (<span class="contador-lotes">0</span>)
                     </button>
+                    <?php endif; ?>
                 </div>
             </div>
 
             <div class="card mt-2 contenedor-md" id="panelMarcar" hidden>
                 <div class="card-body py-3">
-                    <h2 class="h6 mb-1">Confirmar la entrega a la Alcaldía</h2>
-                    <p class="small text-muted mb-3">Los lotes marcados salen de "Pendientes" y quedan bloqueados: no se unifican ni se mezclan con reintegros nuevos. El Excel se sigue pudiendo descargar.</p>
+                    <h2 class="h6 mb-1"><?= $esTraslado ? 'Confirmar la entrega' : 'Confirmar la entrega a la Alcaldía' ?></h2>
+                    <p class="small text-muted mb-3"><?= $esTraslado
+                        ? 'Los lotes marcados salen de "Pendientes" y quedan bloqueados. El Excel se sigue pudiendo descargar.'
+                        : 'Los lotes marcados salen de "Pendientes" y quedan bloqueados: no se unifican ni se mezclan con reintegros nuevos. El Excel se sigue pudiendo descargar.' ?></p>
                     <div class="row g-3">
                         <div class="col-sm-5">
                             <?= \App\Helpers\AyudaCampo::etiqueta('campoFechaEntrega', 'Fecha de entrega', 'lote_fecha_entrega', true) ?>
@@ -227,7 +249,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                         </div>
                         <div class="col-sm-7">
                             <?= \App\Helpers\AyudaCampo::etiqueta('campoNota', 'Nota (opcional)', 'lote_nota') ?>
-                            <input id="campoNota" type="text" name="nota" maxlength="500" class="form-control form-control-sm" placeholder="Ej. Recibido por la Unidad de Bienes Muebles">
+                            <input id="campoNota" type="text" name="nota" maxlength="500" class="form-control form-control-sm" placeholder="<?= $esTraslado ? 'Ej. Recibido en la I.E. San José' : 'Ej. Recibido por la Unidad de Bienes Muebles' ?>">
                         </div>
                     </div>
                     <div class="d-flex gap-2 mt-3">
@@ -265,7 +287,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                 const n = seleccionados();
                 contadores.forEach(function (c) { c.textContent = n; });
                 botonMostrar.disabled = n === 0;
-                botonUnificar.disabled = n === 0;
+                if (botonUnificar) { botonUnificar.disabled = n === 0; }
                 todos.checked = n > 0 && n === casillas.length;
                 todos.indeterminate = n > 0 && n < casillas.length;
                 if (n === 0) { mostrarPanel(false); }
@@ -289,11 +311,13 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
             document.getElementById('botonCancelarMarcar').addEventListener('click', function () { mostrarPanel(false); });
 
             // Unificar: abre la vista previa con los lotes elegidos (no cambia nada todavía).
-            botonUnificar.addEventListener('click', function () {
-                const parametros = new URLSearchParams();
-                document.querySelectorAll('.casilla-lote:checked').forEach(function (c) { parametros.append('lotes[]', c.value); });
-                window.location.href = botonUnificar.dataset.url + '?' + parametros.toString();
-            });
+            if (botonUnificar) {
+                botonUnificar.addEventListener('click', function () {
+                    const parametros = new URLSearchParams();
+                    document.querySelectorAll('.casilla-lote:checked').forEach(function (c) { parametros.append('lotes[]', c.value); });
+                    window.location.href = botonUnificar.dataset.url + '?' + parametros.toString();
+                });
+            }
 
             document.getElementById('formLotes').addEventListener('submit', function (evento) {
                 const n = seleccionados();
@@ -301,7 +325,10 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                     evento.preventDefault();
                     return;
                 }
-                if (!window.miaConfirmarEnvio(evento, { mensaje: '¿Marcar ' + n + ' lote(s) como reintegrados (ya entregados a la Alcaldía)?', boton: 'Marcar como reintegrados' })) {
+                const textos = <?= json_encode($esTraslado
+                    ? ['sufijo' => ' lote(s) como entregados (ya los recibió quien figura en el comprobante)?', 'boton' => 'Marcar como entregados']
+                    : ['sufijo' => ' lote(s) como reintegrados (ya entregados a la Alcaldía)?', 'boton' => 'Marcar como reintegrados'], JSON_UNESCAPED_UNICODE) ?>;
+                if (!window.miaConfirmarEnvio(evento, { mensaje: '¿Marcar ' + n + textos.sufijo, boton: textos.boton })) {
                     return;
                 }
             });
