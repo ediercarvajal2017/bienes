@@ -35,7 +35,8 @@ final class Baja
     {
         [$where, $params] = self::condiciones($institucionId, $soloDe);
 
-        $sql = 'SELECT bb.*, b.descripcion AS bien_descripcion, b.codigo_identificacion, b.institucion_id,
+        // bb.foto_path es la foto del estado que se tomó al reportar; b.foto_path, la del bien.
+        $sql = 'SELECT bb.*, b.descripcion AS bien_descripcion, b.codigo_identificacion, b.institucion_id, b.foto_path AS bien_foto_path,
                        c.nombre AS categoria_nombre, u.nombres, u.apellidos,
                        CONCAT(ur.nombres, " ", ur.apellidos) AS resuelta_por_nombre
                 FROM bajas_bienes bb
