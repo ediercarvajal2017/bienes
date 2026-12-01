@@ -79,7 +79,7 @@ test('dado de baja, el bien sigue con su foto en «Bajas», en su ficha y en su 
     await contexto.close();
 });
 
-test('el detalle de un lote de reintegro muestra la foto de cada bien', async ({ browser }) => {
+test('el detalle de un lote de reintegro y uno de traslado muestran la foto de cada bien', async ({ browser }) => {
     const d = datos();
     const contexto = await comoRol(browser, 'rector');
     const pagina = await contexto.newPage();
@@ -106,5 +106,18 @@ test('el detalle de un lote de reintegro muestra la foto de cada bien', async ({
     await pagina.goto(`reintegros/lotes/${lote}`);
     const fila = pagina.locator('tr', { hasText: descripcion });
     await esperarFotoCargada(fila.locator(`img[alt="Foto de ${descripcion}"]`));
+
+    // El lote de traslado usa la misma pantalla: también muestra la foto.
+    bd(`UPDATE movimientos SET lote_reintegro_id = NULL WHERE bien_id = ${id};
+        UPDATE bienes SET estado = 'trasladado' WHERE id = ${id};
+        INSERT INTO lotes_reintegro (institucion_id, tipo, fecha, registrado_por, recibe_nombre, recibe_dependencia, recibe_documento)
+        VALUES (${d.instituciones.A}, 'traslado', CURDATE(), ${d.usuarios.superusuario.id}, 'María Pérez', 'I.E. San José', '43123456');
+        SET @lote := LAST_INSERT_ID();
+        INSERT INTO movimientos (bien_id, tipo, lote_reintegro_id, fecha, responsable_id, destino_texto)
+        VALUES (${id}, 'traslado_externo', @lote, CURDATE(), ${d.usuarios.superusuario.id}, 'I.E. San José — María Pérez');`);
+    const loteTraslado = bd(`SELECT lote_reintegro_id FROM movimientos WHERE bien_id = ${id} AND tipo = 'traslado_externo'`);
+    await pagina.goto(`traslados/lotes/${loteTraslado}`);
+    await expect(pagina.getByRole('heading', { name: `Lote de traslado #${loteTraslado}` })).toBeVisible();
+    await esperarFotoCargada(pagina.locator('tr', { hasText: descripcion }).locator(`img[alt="Foto de ${descripcion}"]`));
     await contexto.close();
 });
