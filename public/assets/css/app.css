@@ -689,8 +689,10 @@ summary { cursor: pointer; }
 .estado-lote-reintegrado { background: var(--sigebi-exito-fondo); border-color: var(--sigebi-exito-borde); color: var(--sigebi-exito-texto); }
 .estado-lote-unificado { background: var(--sigebi-neutro-fondo); border-color: var(--sigebi-neutro-borde); color: var(--sigebi-neutro-texto); }
 
-/* Miniaturas de los listados (servidas a 96 px con ?w=96) */
-.miniatura-36 { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; }
+/* Miniaturas de los listados (servidas a 96 px con ?w=96). max-width: none porque la regla
+   general img { max-width: 100% } dejaba que, en una tabla angosta (detalle de un lote), la
+   celda se encogiera a 0 y la foto desapareciera. */
+.miniatura-36 { width: 36px; height: 36px; max-width: none; flex-shrink: 0; object-fit: cover; border-radius: 4px; }
 .miniatura-ampliable, [data-lightbox-src] { cursor: zoom-in; }
 /* En pantallas táctiles, cursor de mano: Safari del iPhone solo envía el toque (clic) a lo
    que reconoce como tocable, y el cursor de lupa no cuenta. */

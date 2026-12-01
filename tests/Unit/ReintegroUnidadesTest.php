@@ -89,6 +89,15 @@ final class ReintegroUnidadesTest extends TestCase
         self::assertSame('PC-01', $renglones[1]['placa'], 'un bien suelto conserva su código');
         self::assertSame(1, $renglones[1]['cantidad']);
         self::assertSame([], ReporteService::renglonesPorPlaca([]));
+        self::assertNull($renglones[0]['foto_path'], 'sin foto en ninguna unidad');
+
+        // La foto del renglón: la del bien, o la de la primera unidad de la placa que tenga.
+        $conFotos = ReporteService::renglonesPorPlaca([
+            $unidad('200033042-176', '2026-11-10'),
+            ['foto_path' => 'fotos_bienes/200033042-177_1.jpg'] + $unidad('200033042-177', '2026-11-10'),
+            ['foto_path' => 'fotos_bienes/200033042-178_1.jpg'] + $unidad('200033042-178', '2026-11-10'),
+        ]);
+        self::assertSame('fotos_bienes/200033042-177_1.jpg', $conFotos[0]['foto_path']);
     }
 
     public function testEstadoDelRenglonDeLaPlaca(): void
