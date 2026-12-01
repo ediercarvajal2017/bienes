@@ -11,6 +11,11 @@ declare(strict_types=1);
  *
  * Falla (código 1) si alguna tabla quedó con MENOS filas que antes, si desapareció una
  * tabla, si falta el directorio de archivos subidos o si la URL no responde bien.
+ *
+ * Una migración de corrección que borra filas a propósito lo declara en su encabezado
+ * («-- humo-puede-borrar: tabla»). Si esa migración se aplicó en este despliegue, la baja
+ * de esa tabla (y de las que se borran en cascada con ella) se informa como autorizada y no
+ * hace fallar la prueba (ver App\Helpers\BorradosAutorizados).
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -22,6 +27,7 @@ require __DIR__ . '/../../vendor/autoload.php';
 
 use App\Core\Database;
 use App\Core\Env;
+use App\Helpers\BorradosAutorizados;
 
 Env::cargar();
 
@@ -41,6 +47,11 @@ foreach ($pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchA
 }
 ksort($conteo);
 
+// Migraciones aplicadas: al comparar, las nuevas son las de este despliegue.
+$migraciones = isset($conteo['schema_migrations'])
+    ? $pdo->query('SELECT migracion FROM schema_migrations ORDER BY migracion')->fetchAll(PDO::FETCH_COLUMN)
+    : [];
+
 $uploads = $config['storage_path'] . '/uploads';
 $archivos = ['cantidad' => 0, 'bytes' => 0];
 if (is_dir($uploads)) {
@@ -56,7 +67,7 @@ if (is_dir($uploads)) {
 $fallas = [];
 
 if (isset($opciones['guardar']) && is_string($opciones['guardar'])) {
-    $datos = ['fecha' => date('c'), 'tablas' => $conteo, 'archivos' => $archivos];
+    $datos = ['fecha' => date('c'), 'tablas' => $conteo, 'archivos' => $archivos, 'migraciones' => $migraciones];
     file_put_contents($opciones['guardar'], json_encode($datos, JSON_PRETTY_PRINT));
     echo "Conteo guardado en {$opciones['guardar']}: " . count($conteo) . " tablas, "
         . array_sum($conteo) . " filas, {$archivos['cantidad']} archivos subidos.\n";
@@ -69,6 +80,24 @@ if (isset($opciones['comparar']) && is_string($opciones['comparar'])) {
         exit(1);
     }
 
+    // Borrados que declaran las migraciones aplicadas en este despliegue, con sus cascadas.
+    // Un conteo previo sin la lista de migraciones (versión anterior) no autoriza nada.
+    $nuevas = array_values(array_diff($migraciones, (array) ($antes['migraciones'] ?? $migraciones)));
+    $cascadas = [];
+    foreach ($pdo->query("SELECT REFERENCED_TABLE_NAME AS padre, TABLE_NAME AS hija FROM information_schema.REFERENTIAL_CONSTRAINTS
+                          WHERE CONSTRAINT_SCHEMA = DATABASE() AND DELETE_RULE = 'CASCADE'")->fetchAll(PDO::FETCH_ASSOC) as $fk) {
+        $cascadas[(string) $fk['padre']][] = (string) $fk['hija'];
+    }
+    $carpetaMigraciones = __DIR__ . '/../migrations/';
+    $permitidas = BorradosAutorizados::permitidas($nuevas, static function (string $migracion) use ($carpetaMigraciones): ?string {
+        $ruta = $carpetaMigraciones . basename($migracion);
+
+        return is_file($ruta) ? (string) file_get_contents($ruta) : null;
+    }, $cascadas);
+    if ($nuevas !== []) {
+        echo 'Migraciones de este despliegue: ' . implode(', ', $nuevas) . "\n";
+    }
+
     echo sprintf("%-40s %10s %10s\n", 'Tabla', 'Antes', 'Ahora');
     foreach ($antes['tablas'] as $tabla => $filasAntes) {
         $filasAhora = $conteo[$tabla] ?? null;
@@ -79,6 +108,8 @@ if (isset($opciones['comparar']) && is_string($opciones['comparar'])) {
         } elseif ($filasAhora < $filasAntes) {
             if (in_array($tabla, TABLAS_VOLATILES, true)) {
                 $marca = '  (volátil, se permite)';
+            } elseif (isset($permitidas[$tabla])) {
+                $marca = '  (' . ($filasAntes - $filasAhora) . ' menos: ' . $permitidas[$tabla] . ')';
             } else {
                 $marca = '  <-- MENOS FILAS';
                 $fallas[] = "La tabla {$tabla} bajó de {$filasAntes} a {$filasAhora} filas.";

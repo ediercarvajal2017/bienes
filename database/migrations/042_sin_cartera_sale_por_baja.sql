@@ -16,6 +16,8 @@
 --   - Cada cambio queda en la auditoría («Corrección de datos»).
 --
 -- Idempotente: si se vuelve a ejecutar, no encuentra nada que corregir.
+--
+-- humo-puede-borrar: lotes_reintegro
 
 CREATE TEMPORARY TABLE tmp_042_bienes AS
 SELECT b.id AS bien_id, b.institucion_id, b.estado,
