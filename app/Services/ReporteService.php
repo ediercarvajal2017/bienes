@@ -282,9 +282,13 @@ final class ReporteService
      * unidades: Bien::resumenDeCodigo) no es una unidad más: si llega junto a unidades de su
      * placa, no suma cantidad ni valor (antes 8 sillas salían como 9). Solo, cuenta como un bien.
      *
+     * foto_path: la foto del bien, o la de la primera unidad de la placa que tenga (para el
+     * detalle del lote; el comprobante no la usa).
+     *
      * @param array<int, array<string, mixed>> $bienes filas de LoteReintegro::bienesDe()
      * @return list<array{placa: string, descripcion: string, marca: ?string, categoria_nombre: ?string, cantidad: int,
-     *     unidades: list<string>, fecha_desde: ?string, fecha_hasta: ?string, destinos: list<string>, origenes: list<string>, valor: float}>
+     *     unidades: list<string>, fecha_desde: ?string, fecha_hasta: ?string, destinos: list<string>, origenes: list<string>, valor: float,
+     *     foto_path: ?string}>
      */
     public static function renglonesPorPlaca(array $bienes): array
     {
@@ -329,6 +333,7 @@ final class ReporteService
                 'destinos' => self::textosDistintos($unidades, 'destino_texto'),
                 'origenes' => self::textosDistintos($unidades, 'espacio_origen_nombre'),
                 'valor' => (float) array_sum(array_map(static fn (array $b): float => (float) ($b['valor'] ?? 0), $unidades)),
+                'foto_path' => array_values(array_filter(array_map(static fn (array $b): string => (string) ($b['foto_path'] ?? ''), $unidades)))[0] ?? null,
             ];
         }
 

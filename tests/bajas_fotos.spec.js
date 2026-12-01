@@ -8,7 +8,8 @@ import { seleccionarTomSelect } from './helpers/tomSelect.js';
 /**
  * Un bien dado de baja conserva su foto: en «Bajas» cada reporte muestra la foto del bien y,
  * si el reporte trae una, al lado la foto del estado. Antes solo salía la del reporte, así
- * que un bien reportado sin foto quedaba en la lista como si no tuviera.
+ * que un bien reportado sin foto quedaba en la lista como si no tuviera. El detalle de un lote
+ * de reintegro (o de traslado) también muestra la foto de cada bien.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
 
@@ -75,5 +76,35 @@ test('dado de baja, el bien sigue con su foto en «Bajas», en su ficha y en su 
     const filaConDos = await reportarYAprobar(pagina, conFotoEnElReporte, true);
     await esperarFotoCargada(filaConDos.locator(`img[alt="Foto de ${conFotoEnElReporte.descripcion}"]`));
     await esperarFotoCargada(filaConDos.locator(`img[alt="Foto del estado reportado de ${conFotoEnElReporte.descripcion}"]`));
+    await contexto.close();
+});
+
+test('el detalle de un lote de reintegro muestra la foto de cada bien', async ({ browser }) => {
+    const d = datos();
+    const contexto = await comoRol(browser, 'rector');
+    const pagina = await contexto.newPage();
+
+    // Un bien de Muebles con foto (desde el formulario, así el archivo existe de verdad).
+    const descripcion = `PW SILLA CON FOTO EN LOTE ${Date.now()}`;
+    await pagina.goto('bienes/crear');
+    await pagina.locator('#codigoIdentificacion').fill(`PW-LF-${Date.now()}`);
+    await seleccionarTomSelect(pagina, 'categoriaBien', 'Muebles');
+    await pagina.locator('#campo-descripcion').fill(descripcion);
+    await pagina.setInputFiles('input[name="foto"]', FOTO);
+    await pagina.getByRole('button', { name: 'Registrar bien' }).click();
+    await expect(pagina).toHaveURL(/\/bienes\/\d+\/editar/);
+    const id = Number(pagina.url().match(/bienes\/(\d+)\/editar/)[1]);
+
+    // Reintegrado y en un lote sin entregar (por SQL, rápido).
+    bd(`UPDATE bienes SET estado = 'reintegrado' WHERE id = ${id};
+        INSERT INTO lotes_reintegro (institucion_id, fecha, registrado_por) VALUES (${d.instituciones.A}, CURDATE(), ${d.usuarios.superusuario.id});
+        SET @lote := LAST_INSERT_ID();
+        INSERT INTO movimientos (bien_id, tipo, lote_reintegro_id, fecha, responsable_id, destino_texto)
+        VALUES (${id}, 'reintegro', @lote, CURDATE(), ${d.usuarios.superusuario.id}, 'Bodega de reintegro');`);
+    const lote = bd(`SELECT lote_reintegro_id FROM movimientos WHERE bien_id = ${id}`);
+
+    await pagina.goto(`reintegros/lotes/${lote}`);
+    const fila = pagina.locator('tr', { hasText: descripcion });
+    await esperarFotoCargada(fila.locator(`img[alt="Foto de ${descripcion}"]`));
     await contexto.close();
 });

@@ -131,6 +131,7 @@ $base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
         <table class="table table-sm bg-white tabla-cards">
             <thead>
             <tr>
+                <th><span class="visually-hidden">Foto</span></th>
                 <th data-ordenar>Placa</th>
                 <th data-ordenar>Descripción</th>
                 <th data-ordenar>Categoría</th>
@@ -144,6 +145,14 @@ $base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
             <tbody>
             <?php foreach ($renglones as $r): ?>
                 <tr>
+                    <td>
+                        <?php // La foto del bien, también después de reintegrarlo o trasladarlo (de una placa, la de su primera unidad con foto). ?>
+                        <?php if (!empty($r['foto_path'])): ?>
+                            <img src="<?= \App\Helpers\EnlaceArchivo::url($r['foto_path'], 96) ?>" loading="lazy"
+                                 data-lightbox-src="<?= \App\Helpers\EnlaceArchivo::url($r['foto_path']) ?>"
+                                 alt="Foto de <?= $e($r['descripcion']) ?>" class="miniatura-36 miniatura-ampliable" title="Ver foto en grande">
+                        <?php endif; ?>
+                    </td>
                     <td class="mono" data-label="Placa">
                         <?= $e($r['placa']) ?>
                         <?php if ($r['cantidad'] > 1 || $r['unidades'] !== [$r['placa']]): ?>
