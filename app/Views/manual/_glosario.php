@@ -34,6 +34,12 @@
                 su comprobante FO-ADMI-009 marcado en TRASLADO, con quien recibe. Cuando se entregan, el lote se marca
                 como <strong>entregado</strong>.</dd>
 
+            <dt class="mt-2">Sin cartera</dt>
+            <dd class="text-muted">Categoría de los bienes que no están en la cartera de la Alcaldía (donaciones,
+                compras propias), así que no tienen valor en la cartera del rector. No se reintegran ni se trasladan:
+                salen solo por <strong>baja</strong>. Un bien reintegrado o trasladado no puede pasar a «Sin cartera»;
+                primero el rector lo reactiva (sale de su lote sin entregar) y después se reporta para baja.</dd>
+
             <dt class="mt-2">Lote unificado</dt>
             <dd class="text-muted">Lote cuyos bienes se pasaron a lotes nuevos, uno por categoría, al unificar varios
                 lotes pendientes (o al separar uno que mezclaba categorías). Se conserva como historial, con enlace a
