@@ -69,6 +69,19 @@ final class LoteReintegroController
         $this->reabrir($id);
     }
 
+    /** Unificar o separar por categoría lotes de traslado del mismo receptor. */
+    public function trasladosUnificarPrevia(): void
+    {
+        $this->tipo = 'traslado';
+        $this->unificarPrevia();
+    }
+
+    public function trasladosUnificar(): void
+    {
+        $this->tipo = 'traslado';
+        $this->unificar();
+    }
+
     private function base(): string
     {
         return $this->tipo === 'traslado' ? '/traslados/lotes' : '/reintegros/lotes';
@@ -185,15 +198,17 @@ final class LoteReintegroController
         $loteIds = LoteReintegroService::idsUnicos((array) ($_GET['lotes'] ?? []));
 
         try {
-            $previa = LoteReintegroService::previsualizarUnificacion($loteIds);
+            $previa = LoteReintegroService::previsualizarUnificacion($loteIds, $this->tipo);
         } catch (\DomainException $e) {
             Aviso::enviar(Aviso::desdeExcepcion($e, 'No se pudo preparar la unificación', 'Marca de nuevo los lotes en la lista y vuelve a intentarlo.'));
-            header('Location: ' . Url::to('/reintegros/lotes'));
+            header('Location: ' . Url::to($this->base()));
             exit;
         }
 
         View::layout('partials/layout', 'reintegros/lote_unificar', [
             'title' => count($loteIds) === 1 ? 'Separar lote por categoría' : 'Unificar lotes',
+            'tipo' => $this->tipo,
+            'receptor' => $previa['receptor'],
             'loteIds' => $loteIds,
             'lotes' => $previa['lotes'],
             'grupos' => $previa['grupos'],
@@ -210,11 +225,11 @@ final class LoteReintegroController
         $loteIds = LoteReintegroService::idsUnicos((array) $request->input('lotes', []));
         $descripcion = (string) $request->input('descripcion');
         $observaciones = (string) $request->input('observaciones');
-        $volverA = '/reintegros/lotes/unificar?' . http_build_query(['lotes' => $loteIds]);
+        $volverA = $this->base() . '/unificar?' . http_build_query(['lotes' => $loteIds]);
         Csrf::verificarORedirigir($request, $volverA);
 
         try {
-            $creados = LoteReintegroService::unificar($loteIds, $descripcion, $observaciones);
+            $creados = LoteReintegroService::unificar($loteIds, $descripcion, $observaciones, $this->tipo);
         } catch (\Throwable $e) {
             $this->volverAUnificar($volverA, Aviso::desdeExcepcion($e, 'No se unificaron los lotes', 'Revisa los lotes marcados y vuelve a intentarlo.'), $descripcion, $observaciones);
         }
@@ -222,13 +237,13 @@ final class LoteReintegroController
         if (count($creados) === 1) {
             Aviso::enviar(Aviso::exito('Lotes unificados en el lote ' . LoteReintegroService::resumenLotes($creados) . '.',
                 'Siguiente paso: descarga su comprobante en Excel para entregarlo.'));
-            header('Location: ' . Url::to('/reintegros/lotes/' . $creados[0]['id']));
+            header('Location: ' . Url::to($this->base() . '/' . $creados[0]['id']));
             exit;
         }
 
         Aviso::enviar(Aviso::exito(count($creados) . ' lotes nuevos, uno por categoría: ' . LoteReintegroService::resumenLotes($creados) . '.',
-            'Siguiente paso: abre cada lote y descarga su comprobante en Excel.'));
-        header('Location: ' . Url::to('/reintegros/lotes?estado=pendiente'));
+            'Siguiente paso: abre cada lote y descarga su comprobante en Excel' . ($this->tipo === 'traslado' ? ' (con la X en TRASLADO y quien recibe).' : '.')));
+        header('Location: ' . Url::to($this->base() . '?estado=pendiente'));
         exit;
     }
 

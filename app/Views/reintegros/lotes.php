@@ -47,7 +47,7 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
         <?php endif; ?>
     
 <?php if ($esTraslado): ?>
-<?= ui('encabezado_pagina', ['titulo' => 'Lotes de traslado', 'icono' => 'traslado', 'ayuda' => \App\Helpers\AyudaCampo::boton('lotes_traslado'), 'subtitulo' => 'Cada lote es un traslado a otra entidad, con quien recibe y su comprobante FO-ADMI-009 (Excel) marcado en TRASLADO. Cuando entregues los bienes, márcalo como entregado.', 'acciones' => (string) ob_get_clean()]) ?>
+<?= ui('encabezado_pagina', ['titulo' => 'Lotes de traslado', 'icono' => 'traslado', 'ayuda' => \App\Helpers\AyudaCampo::boton('lotes_traslado'), 'subtitulo' => 'Cada lote es un traslado a otra entidad, con quien recibe y su comprobante FO-ADMI-009 (Excel) marcado en TRASLADO. Puedes unificar por categoría los lotes pendientes que van al mismo receptor; cuando entregues los bienes, márcalo como entregado.', 'acciones' => (string) ob_get_clean()]) ?>
 <?php else: ?>
 <?= ui('encabezado_pagina', ['titulo' => 'Lotes de reintegro', 'icono' => 'reintegro', 'ayuda' => \App\Helpers\AyudaCampo::boton('lotes'), 'subtitulo' => 'Cada lote agrupa reintegros de una categoría para entregarlos a la Alcaldía con el comprobante FO-ADMI-009 (Excel). Puedes unificar varios lotes pendientes; cuando los entregues, márcalos como reintegrados.', 'acciones' => (string) ob_get_clean()]) ?>
 <?php endif; ?>
@@ -225,13 +225,11 @@ $e = static fn (?string $texto): string => htmlspecialchars((string) $texto, ENT
                     <button type="button" class="btn btn-outline-secondary" id="botonMostrarMarcar" disabled aria-expanded="false" aria-controls="panelMarcar">
                         <?= icono('guardar', 'me-1') ?>Marcar como <?= $entregados ?> (<span class="contador-lotes">0</span>)
                     </button>
-                    <?php if (!$esTraslado): ?>
                     <button type="button" class="btn btn-outline-secondary" id="botonUnificar" disabled
-                            data-url="<?= Url::to('/reintegros/lotes/unificar') ?>"
-                            title="Juntar los lotes elegidos y dejarlos separados en un lote por categoría">
+                            data-url="<?= Url::to($base . '/unificar') ?>"
+                            title="<?= $esTraslado ? 'Juntar los lotes elegidos (del mismo receptor) y dejarlos separados en un lote por categoría' : 'Juntar los lotes elegidos y dejarlos separados en un lote por categoría' ?>">
                         <?= icono('agrupar', 'me-1') ?>Unificar por categoría (<span class="contador-lotes">0</span>)
                     </button>
-                    <?php endif; ?>
                 </div>
             </div>
 

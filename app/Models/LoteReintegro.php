@@ -273,12 +273,13 @@ final class LoteReintegro
     }
 
     /**
-     * Movimientos de reintegro de los lotes indicados, con la categoría de su bien (para
+     * Movimientos de reintegro (o de traslado a otra entidad, con $tipoMovimiento =
+     * 'traslado_externo') de los lotes indicados, con la categoría de su bien (para
      * repartirlos por categoría al unificar).
      *
      * @param list<int> $ids
      */
-    public static function movimientosDeLotes(array $ids): array
+    public static function movimientosDeLotes(array $ids, string $tipoMovimiento = 'reintegro'): array
     {
         if ($ids === []) {
             return [];
@@ -290,10 +291,10 @@ final class LoteReintegro
              FROM movimientos m
              JOIN bienes b ON b.id = m.bien_id
              LEFT JOIN categorias_bienes c ON c.id = b.categoria_id
-             WHERE m.tipo = 'reintegro' AND m.lote_reintegro_id IN ({$marcadores})
+             WHERE m.tipo = ? AND m.lote_reintegro_id IN ({$marcadores})
              ORDER BY m.id"
         );
-        $stmt->execute($ids);
+        $stmt->execute([$tipoMovimiento === 'traslado_externo' ? 'traslado_externo' : 'reintegro', ...$ids]);
 
         return $stmt->fetchAll();
     }
@@ -414,10 +415,12 @@ final class LoteReintegro
      * Pasa movimientos de los lotes de origen al lote nuevo (al unificar). Solo mueve los
      * que siguen en alguno de esos lotes; el llamador compara el resultado con lo pedido.
      *
+     * $tipoMovimiento: 'reintegro' o 'traslado_externo' (lotes de traslado).
+     *
      * @param list<int> $movimientoIds
      * @param list<int> $lotesOrigen
      */
-    public static function moverMovimientos(int $loteDestinoId, array $movimientoIds, array $lotesOrigen): int
+    public static function moverMovimientos(int $loteDestinoId, array $movimientoIds, array $lotesOrigen, string $tipoMovimiento = 'reintegro'): int
     {
         if ($movimientoIds === [] || $lotesOrigen === []) {
             return 0;
@@ -427,9 +430,9 @@ final class LoteReintegro
         $marcadoresLotes = implode(',', array_fill(0, count($lotesOrigen), '?'));
         $stmt = Database::connection()->prepare(
             "UPDATE movimientos SET lote_reintegro_id = ?
-             WHERE id IN ({$marcadoresMovimientos}) AND tipo = 'reintegro' AND lote_reintegro_id IN ({$marcadoresLotes})"
+             WHERE id IN ({$marcadoresMovimientos}) AND tipo = ? AND lote_reintegro_id IN ({$marcadoresLotes})"
         );
-        $stmt->execute([$loteDestinoId, ...$movimientoIds, ...$lotesOrigen]);
+        $stmt->execute([$loteDestinoId, ...$movimientoIds, $tipoMovimiento === 'traslado_externo' ? 'traslado_externo' : 'reintegro', ...$lotesOrigen]);
 
         return $stmt->rowCount();
     }

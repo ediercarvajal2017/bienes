@@ -64,10 +64,10 @@ $viejo ??= [];
                 <button type="submit" class="btn btn-sm btn-primary w-100"><?= icono('guardar', 'me-1') ?>Marcar como <?= $esTraslado ? 'entregado' : 'reintegrado' ?></button>
             </div>
         </form>
-        <?php if ($separable && !$esTraslado): ?>
+        <?php if ($separable): ?>
             <div class="mt-2 pt-2 border-top">
                 Este lote mezcla varias categorías.
-                <a href="<?= Url::to('/reintegros/lotes/unificar') . '?' . http_build_query(['lotes' => [(int) $lote['id']]]) ?>" class="btn btn-sm btn-outline-secondary ms-1">
+                <a href="<?= Url::to($base . '/unificar') . '?' . http_build_query(['lotes' => [(int) $lote['id']]]) ?>" class="btn btn-sm btn-outline-secondary ms-1">
                     <?= icono('agrupar', 'me-1') ?>Separar por categoría
                 </a>
             </div>

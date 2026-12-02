@@ -747,18 +747,10 @@ final class AyudaCampo
         ],
         'traslados' => [
             'titulo' => 'Trasladar a otra entidad',
-            'texto' => "Entrega bienes de la cartera del colegio a otra entidad: otro colegio, o una dependencia o un funcionario de la Alcaldía. Salen de su espacio y de la institución y quedan «Trasladados».
-
-"
-                . "**1.** Escribe quién recibe (nombre, dependencia y documento) y la fecha.
-
-"
-                . "**2.** Marca los bienes; la selección se mantiene entre páginas y también puedes agregarlos escaneando su QR.
-
-"
-                . "**3.** Pulsa «Trasladar». MIA arma el lote de traslado con su comprobante FO-ADMI-009, marcado en TRASLADO.
-
-"
+            'texto' => "Entrega bienes de la cartera del colegio a otra entidad: otro colegio, o una dependencia o un funcionario de la Alcaldía. Salen de su espacio y de la institución y quedan «Trasladados».\n\n"
+                . "**1.** Escribe quién recibe (nombre, dependencia y documento) y la fecha.\n\n"
+                . "**2.** Marca los bienes; la selección se mantiene entre páginas y también puedes agregarlos escaneando su QR.\n\n"
+                . "**3.** Pulsa «Trasladar». MIA arma el lote de traslado con su comprobante FO-ADMI-009, marcado en TRASLADO.\n\n"
                 . 'No es lo mismo que cambiar un bien de espacio dentro del colegio (eso se hace en su ficha). Si un bien vuelve, el rector lo reactiva desde su ficha.',
         ],
         'traslado_recibe_nombre' => [
@@ -783,22 +775,15 @@ final class AyudaCampo
         ],
         'traslado_unidades' => [
             'titulo' => 'Trasladar por cantidad',
-            'texto' => "Para las placas con varias unidades iguales registradas con «Alta masiva» (ej. la placa 200033042 con 178 sillas). En vez de marcar silla por silla, eliges cuántas trasladar de cada ubicación y escribes quién las recibe.
-
-"
+            'texto' => "Para las placas con varias unidades iguales registradas con «Alta masiva» (ej. la placa 200033042 con 178 sillas). En vez de marcar silla por silla, eliges cuántas trasladar de cada ubicación y escribes quién las recibe.\n\n"
                 . 'MIA cambia esas unidades a «Trasladado», pone al día el renglón de la cartera de la placa (su cantidad y su valor) y arma el lote de traslado con su comprobante.',
         ],
         'lotes_traslado' => [
             'titulo' => 'Lotes de traslado',
-            'texto' => "Cada traslado a otra entidad queda en su propio lote, con quien recibe.
-
-"
-                . "**Pendientes:** todavía no se han entregado. Descarga el Excel (FO-ADMI-009, marcado en TRASLADO), entrégalo con los bienes y márcalo como entregado.
-
-"
-                . "**Entregados:** ya los recibió quien figura en el comprobante; quedan bloqueados.
-
-"
+            'texto' => "Cada traslado a otra entidad queda en su propio lote, con quien recibe.\n\n"
+                . "**Pendientes:** todavía no se han entregado. Descarga el Excel (FO-ADMI-009, marcado en TRASLADO), entrégalo con los bienes y márcalo como entregado.\n\n"
+                . "**Entregados:** ya los recibió quien figura en el comprobante; quedan bloqueados.\n\n"
+                . "**Unificar por categoría:** marca los lotes pendientes que van al mismo receptor y pulsa «Unificar por categoría»; salen lotes nuevos, uno por categoría, cada uno con su comprobante.\n\n"
                 . 'Para comprobar que la Alcaldía los quitó de la cartera del colegio, usa «Verificar un lote» en «Cartera (histórico)».',
         ],
         'lote_pasar_a_traslado' => [
@@ -884,6 +869,7 @@ final class AyudaCampo
             'titulo' => 'Unificar o separar lotes',
             'texto' => "**Unificar:** junta varios lotes pendientes y los vuelve a repartir en lotes nuevos, uno por categoría.\n\n"
                 . "**Separar:** divide un lote que mezcla categorías en un lote por categoría.\n\n"
+                . "**Lotes de traslado:** se unifican solo los que van al mismo receptor (persona, dependencia y documento). Los lotes nuevos conservan ese receptor y su comprobante sale en TRASLADO; no se mezclan con lotes de reintegro.\n\n"
                 . 'Los lotes de origen quedan como «Unificado», con enlaces a los nuevos. Revisa la vista previa antes de confirmar.',
         ],
         'unificar_descripcion' => [

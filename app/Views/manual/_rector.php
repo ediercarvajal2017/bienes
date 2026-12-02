@@ -173,6 +173,10 @@
                     que sale con la X en <strong>TRASLADO</strong> y con quien recibe.</li>
                 <li>Para una placa con muchas unidades iguales (ej. 10 de las 178 sillas) usa
                     <strong>Trasladar por cantidad</strong>: eliges cuántas salen de cada ubicación.</li>
+                <li>¿Necesitas un comprobante por categoría? En <strong>Lotes de traslado</strong> marca los lotes
+                    pendientes que van al <strong>mismo receptor</strong> y pulsa <strong>Unificar por categoría</strong>
+                    (o, en un lote que mezcla categorías, <strong>Separar por categoría</strong>). Salen lotes nuevos, uno
+                    por categoría, con el mismo receptor y su comprobante en TRASLADO.</li>
                 <li>Cuando entregues los bienes, en <strong>Lotes de traslado</strong> márcalo como
                     <strong>entregado</strong> (fecha y nota opcional).</li>
                 <li>Si un bien vuelve, el rector lo <strong>reactiva</strong> desde su ficha; si su lote no se había
