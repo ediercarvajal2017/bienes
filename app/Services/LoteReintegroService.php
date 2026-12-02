@@ -128,12 +128,17 @@ final class LoteReintegroService
      * los sueltos se asignan; los que vienen de otros lotes se mueven y se anota el
      * origen. Si otra petición tocó alguno entre la lectura y ahora, se deshace todo.
      *
+     * Con $receptor, los lotes nuevos son de TRASLADO a otra entidad (al unificar lotes de
+     * traslado del mismo receptor) y llevan quién recibe; sin él, de reintegro.
+     *
      * @param list<array{categoria_id: ?int, categoria: string, movimientos: list<int>, origenes: list<int>}> $grupos
+     * @param array{nombre: string, dependencia: string, documento: string}|null $receptor
      * @return list<array{id: int, categoria: string, bienes: int}>
      */
-    private static function crearPorCategoria(int $institucionId, array $grupos, string $fecha, ?string $descripcion, ?string $observaciones): array
+    private static function crearPorCategoria(int $institucionId, array $grupos, string $fecha, ?string $descripcion, ?string $observaciones, ?array $receptor = null): array
     {
-        return Database::transaccion(static function () use ($institucionId, $grupos, $fecha, $descripcion, $observaciones): array {
+        return Database::transaccion(static function () use ($institucionId, $grupos, $fecha, $descripcion, $observaciones, $receptor): array {
+            $tipoMovimiento = $receptor !== null ? 'traslado_externo' : 'reintegro';
             $creados = [];
             foreach ($grupos as $grupo) {
                 $loteId = LoteReintegro::create([
@@ -142,11 +147,12 @@ final class LoteReintegroService
                     'destino_texto' => $descripcion,
                     'observaciones' => $observaciones,
                     'registrado_por' => Auth::id(),
-                ]);
+                ] + ($receptor !== null ? ['tipo' => 'traslado', 'recibe_nombre' => $receptor['nombre'],
+                    'recibe_dependencia' => $receptor['dependencia'], 'recibe_documento' => $receptor['documento']] : []));
 
                 $asignados = $grupo['origenes'] === []
-                    ? LoteReintegro::asignarMovimientos($loteId, $grupo['movimientos'])
-                    : LoteReintegro::moverMovimientos($loteId, $grupo['movimientos'], $grupo['origenes']);
+                    ? LoteReintegro::asignarMovimientos($loteId, $grupo['movimientos'], $tipoMovimiento)
+                    : LoteReintegro::moverMovimientos($loteId, $grupo['movimientos'], $grupo['origenes'], $tipoMovimiento);
                 if ($asignados !== count($grupo['movimientos'])) {
                     throw new ErrorGuiado('Otro usuario agrupó alguno de estos reintegros al mismo tiempo. No se aplicó ningún cambio.',
                         'Recarga la página y vuelve a generar el lote con los que quedan.');
@@ -155,7 +161,7 @@ final class LoteReintegroService
                     LoteReintegro::registrarOrigenes($loteId, $grupo['origenes']);
                 }
 
-                Auditoria::registrar(Auth::id(), $institucionId, 'crear', 'lote_reintegro', $loteId, null, [
+                Auditoria::registrar(Auth::id(), $institucionId, 'crear', 'lote_reintegro', $loteId, null, ($receptor !== null ? ['tipo' => 'traslado', 'recibe' => $receptor] : []) + [
                     'categoria' => $grupo['categoria'],
                     'movimientos' => $grupo['movimientos'],
                     'descripcion' => $descripcion,
@@ -359,17 +365,21 @@ final class LoteReintegroService
      * Vista previa de una unificación, SIN cambiar nada: qué lotes nuevos saldrían (uno
      * por categoría) y de qué lotes viene cada uno. Aplica las mismas reglas que unificar().
      *
+     * $tipo: 'reintegro' o 'traslado' (solo se unifican lotes de un mismo tipo; los de
+     * traslado, además, del mismo receptor, que se devuelve para mostrarlo).
+     *
      * @param array<mixed> $loteIds
-     * @return array{lotes: array, grupos: list<array{categoria_id: ?int, categoria: string, movimientos: list<int>, origenes: list<int>}>, bienesPorLote: array<int, int>}
+     * @return array{lotes: array, grupos: list<array{categoria_id: ?int, categoria: string, movimientos: list<int>, origenes: list<int>}>, bienesPorLote: array<int, int>,
+     *     receptor: array{nombre: string, dependencia: string, documento: string}|null}
      */
-    public static function previsualizarUnificacion(array $loteIds): array
+    public static function previsualizarUnificacion(array $loteIds, string $tipo = 'reintegro'): array
     {
         $loteIds = self::idsUnicos($loteIds);
         $lotes = self::accesibles(LoteReintegro::buscarVarios($loteIds), $loteIds);
-        self::validarParaUnificar($lotes);
-        [$grupos, $bienesPorLote] = self::gruposParaUnificar($loteIds);
+        ['receptor' => $receptor] = self::validarParaUnificar($lotes, $tipo);
+        [$grupos, $bienesPorLote] = self::gruposParaUnificar($loteIds, $tipo);
 
-        return ['lotes' => $lotes, 'grupos' => $grupos, 'bienesPorLote' => $bienesPorLote];
+        return ['lotes' => $lotes, 'grupos' => $grupos, 'bienesPorLote' => $bienesPorLote, 'receptor' => $receptor];
     }
 
     /**
@@ -377,22 +387,25 @@ final class LoteReintegroService
      * CATEGORÍA (con un solo lote mixto, lo separa por categoría). Los lotes de origen
      * pasan a 'unificado' y queda anotado a qué lotes nuevos fue cada uno. Todo o nada.
      *
+     * Los lotes de traslado se unifican igual, solo si van al mismo receptor: los lotes
+     * nuevos son de traslado y lo conservan (nunca cambia a quién se entregan los bienes).
+     *
      * @param array<mixed> $loteIds
      * @return list<array{id: int, categoria: string, bienes: int}> lotes nuevos
      */
-    public static function unificar(array $loteIds, ?string $descripcion, ?string $observaciones): array
+    public static function unificar(array $loteIds, ?string $descripcion, ?string $observaciones, string $tipo = 'reintegro'): array
     {
         $loteIds = self::idsUnicos($loteIds);
         $descripcion = self::textoOpcional($descripcion, 'La descripción', self::LARGO_MAXIMO_DESCRIPCION)
             ?? self::descripcionUnificacion($loteIds);
         $observaciones = self::textoOpcional($observaciones, 'Las observaciones');
 
-        return Database::transaccion(static function () use ($loteIds, $descripcion, $observaciones): array {
+        return Database::transaccion(static function () use ($loteIds, $descripcion, $observaciones, $tipo): array {
             $lotes = self::bloquearAccesibles($loteIds);
-            $institucionId = self::validarParaUnificar($lotes);
-            [$grupos] = self::gruposParaUnificar($loteIds);
+            ['institucion' => $institucionId, 'receptor' => $receptor] = self::validarParaUnificar($lotes, $tipo);
+            [$grupos] = self::gruposParaUnificar($loteIds, $tipo);
 
-            $creados = self::crearPorCategoria($institucionId, $grupos, FechaMovimiento::hoy(), $descripcion, $observaciones);
+            $creados = self::crearPorCategoria($institucionId, $grupos, FechaMovimiento::hoy(), $descripcion, $observaciones, $receptor);
 
             if (LoteReintegro::marcarUnificados($loteIds, (int) Auth::id()) !== count($loteIds)) {
                 throw new ErrorGuiado('Otro usuario cambió alguno de los lotes al mismo tiempo. No se aplicó ningún cambio.',
@@ -408,7 +421,7 @@ final class LoteReintegroService
             }
             foreach ($lotes as $lote) {
                 Auditoria::registrar(Auth::id(), $institucionId, 'unificar', 'lote_reintegro', (int) $lote['id'],
-                    ['estado' => 'pendiente'],
+                    ['estado' => 'pendiente', 'tipo' => $tipo],
                     ['estado' => 'unificado', 'lotes_destino' => $destinos[(int) $lote['id']]]);
             }
 
@@ -464,16 +477,21 @@ final class LoteReintegroService
     }
 
     /**
-     * Reglas para unificar: todos pendientes y de una misma sede. Devuelve la sede.
+     * Reglas para unificar: todos del tipo esperado (no se mezclan reintegros con
+     * traslados), pendientes y de una misma sede. Los de traslado, además, del MISMO
+     * receptor (mismoReceptor()): el comprobante lleva uno solo. Devuelve la sede y
+     * el receptor tal como lo tiene el primer lote (null si son de reintegro).
      *
      * @param non-empty-array $lotes
+     * @return array{institucion: int, receptor: array{nombre: string, dependencia: string, documento: string}|null}
      */
-    private static function validarParaUnificar(array $lotes): int
+    private static function validarParaUnificar(array $lotes, string $tipo = 'reintegro'): array
     {
+        $esTraslado = $tipo === 'traslado';
         foreach ($lotes as $lote) {
-            if (($lote['tipo'] ?? 'reintegro') === 'traslado') {
-                throw new ErrorGuiado("El lote #{$lote['id']} es de traslado: cada traslado tiene su propio receptor, así que no se unifica. No se aplicó ningún cambio.",
-                    'Unifica solo lotes de reintegro.');
+            if (($lote['tipo'] ?? 'reintegro') !== $tipo) {
+                throw new ErrorGuiado("El lote #{$lote['id']} es de " . ($esTraslado ? 'reintegro' : 'traslado') . ', y no se mezclan reintegros con traslados. No se aplicó ningún cambio.',
+                    'Unifica ' . ($esTraslado ? 'los lotes de reintegro desde «Lotes de reintegro»' : 'los lotes de traslado desde «Lotes de traslado»') . '.');
             }
             if ($lote['estado'] !== 'pendiente') {
                 throw new ErrorGuiado(self::noPendiente($lote), 'Recarga la página: verás el estado actual de cada lote.');
@@ -486,7 +504,51 @@ final class LoteReintegroService
                 'Marca solo lotes de la misma sede (filtra la lista por institución) y vuelve a intentarlo.');
         }
 
-        return (int) reset($sedes);
+        $receptor = null;
+        if ($esTraslado) {
+            $primero = reset($lotes);
+            $receptor = self::receptorDeLote($primero);
+            foreach ($lotes as $lote) {
+                if (!self::mismoReceptor($receptor, self::receptorDeLote($lote))) {
+                    throw new ErrorGuiado("El lote #{$lote['id']} va a otro receptor ({$lote['recibe_nombre']} – {$lote['recibe_dependencia']}) que el lote #{$primero['id']} "
+                        . "({$receptor['nombre']} – {$receptor['dependencia']}). Solo se unifican lotes de traslado que van al mismo receptor. No se aplicó ningún cambio.",
+                        'Marca solo los lotes que van a la misma persona y dependencia (la columna «Quién recibe» de la lista).');
+                }
+            }
+        }
+
+        return ['institucion' => (int) reset($sedes), 'receptor' => $receptor];
+    }
+
+    /**
+     * Quién recibe un lote de traslado.
+     *
+     * @param array<string, mixed> $lote
+     * @return array{nombre: string, dependencia: string, documento: string}
+     */
+    private static function receptorDeLote(array $lote): array
+    {
+        return ['nombre' => (string) ($lote['recibe_nombre'] ?? ''), 'dependencia' => (string) ($lote['recibe_dependencia'] ?? ''),
+            'documento' => (string) ($lote['recibe_documento'] ?? '')];
+    }
+
+    /**
+     * ¿Es el mismo receptor? Nombre, dependencia y documento iguales sin distinguir
+     * mayúsculas ni espacios de más («María  Pérez» = «maría pérez»).
+     *
+     * @param array{nombre: string, dependencia: string, documento: string} $a
+     * @param array{nombre: string, dependencia: string, documento: string} $b
+     */
+    public static function mismoReceptor(array $a, array $b): bool
+    {
+        $normal = static fn (string $texto): string => mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $texto)));
+        foreach (['nombre', 'dependencia', 'documento'] as $campo) {
+            if ($normal($a[$campo]) !== $normal($b[$campo])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -495,9 +557,9 @@ final class LoteReintegroService
      * @param list<int> $loteIds
      * @return array{0: list<array{categoria_id: ?int, categoria: string, movimientos: list<int>, origenes: list<int>}>, 1: array<int, int>}
      */
-    private static function gruposParaUnificar(array $loteIds): array
+    private static function gruposParaUnificar(array $loteIds, string $tipo = 'reintegro'): array
     {
-        $movimientos = LoteReintegro::movimientosDeLotes($loteIds);
+        $movimientos = LoteReintegro::movimientosDeLotes($loteIds, $tipo === 'traslado' ? 'traslado_externo' : 'reintegro');
         if ($movimientos === []) {
             throw new ErrorGuiado('Los lotes marcados no tienen bienes para unificar.', 'Marca lotes que tengan bienes y vuelve a intentarlo.');
         }

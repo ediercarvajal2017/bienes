@@ -458,6 +458,13 @@ $router->get('/traslados/lotes', [LoteReintegroController::class, 'trasladosLote
 $router->post('/traslados/lotes/marcar-entregados', [LoteReintegroController::class, 'trasladosMarcarEntregados'], [
     AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
 ]);
+// Unificar o separar por categoría lotes de traslado del mismo receptor (antes de {id}).
+$router->get('/traslados/lotes/unificar', [LoteReintegroController::class, 'trasladosUnificarPrevia'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
+$router->post('/traslados/lotes/unificar', [LoteReintegroController::class, 'trasladosUnificar'], [
+    AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
+]);
 $router->get('/traslados/lotes/{id}', [LoteReintegroController::class, 'trasladoDetalle'], [
     AuthMiddleware::class, InstitucionScopeMiddleware::class, PermissionMiddleware::class . ':asignaciones.crear',
 ]);

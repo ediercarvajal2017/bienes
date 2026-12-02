@@ -310,3 +310,125 @@ test('el docente no ve los traslados', async ({ browser }) => {
     await expect(pagina.getByRole('link', { name: 'Lotes de traslado' })).toHaveCount(0);
     await contexto.close();
 });
+
+/** Lote de traslado PENDIENTE con un bien trasladado por cada categoría ('Muebles', 'Tecnolog'…), hacia el receptor dado (por SQL). */
+function crearLoteDeTraslado(categorias, receptor, fecha = '2024-10-01') {
+    const d = datos();
+    const sufijo = `${Date.now()}-${++contador}`;
+    const destino = `${receptor.dependencia} — ${receptor.nombre}`;
+    const bienes = categorias.map((categoria, i) => `
+        INSERT INTO bienes (institucion_id, codigo_identificacion, descripcion, categoria_id, fecha_ingreso, valor, estado, qr_token, created_by)
+        VALUES (${d.instituciones.A}, 'PW-UT-${sufijo}-${i}', 'PW BIEN DE TRASLADO ${sufijo}-${i}',
+                (SELECT id FROM categorias_bienes WHERE institucion_id = ${d.instituciones.A} AND nombre LIKE '${categoria}%' ORDER BY id LIMIT 1),
+                '2024-01-15', 1000, 'trasladado', UUID(), ${d.usuarios.superusuario.id});
+        INSERT INTO movimientos (bien_id, tipo, fecha, responsable_id, destino_texto, lote_reintegro_id)
+        VALUES (LAST_INSERT_ID(), 'traslado_externo', '${fecha}', ${d.usuarios.rector.id}, '${destino}', @lote);`).join('');
+
+    return Number(bd(`
+        INSERT INTO lotes_reintegro (institucion_id, tipo, fecha, recibe_nombre, recibe_dependencia, recibe_documento, registrado_por)
+        VALUES (${d.instituciones.A}, 'traslado', '${fecha}', '${receptor.nombre}', '${receptor.dependencia}', '${receptor.documento}', ${d.usuarios.rector.id});
+        SET @lote = LAST_INSERT_ID();
+        ${bienes}
+        SELECT @lote;`));
+}
+
+// Sin tildes: bd() pasa el SQL por la línea de comandos y en Windows las tildes llegan como «?».
+// La comparación con tildes y mayúsculas la cubre TrasladosTest::testSoloSeUnificanLotesDelMismoReceptor.
+const MARIA = { nombre: 'Maria Perez Gomez', dependencia: 'IE San Jose', documento: '43123456' };
+const filaDeLoteTraslado = (pagina, lote) => pagina.locator('tbody tr', { has: pagina.locator('td[data-label="Lote"] .mono', { hasText: new RegExp(`^#${lote}$`) }) });
+const destinosDe = (origenes) => bd(`SELECT DISTINCT lote_destino_id FROM lotes_reintegro_unificaciones
+    WHERE lote_origen_id IN (${origenes.join(',')}) ORDER BY lote_destino_id`).split('\n').filter(Boolean).map(Number);
+
+test('unificar por categoría lotes de traslado del mismo receptor: lotes nuevos con ese receptor y su comprobante', async ({ browser }) => {
+    const loteMixto = crearLoteDeTraslado(['Muebles', 'Tecnolog'], MARIA, '2024-10-01');
+    // El mismo receptor escrito con otras mayúsculas y espacios de más.
+    const loteMuebles = crearLoteDeTraslado(['Muebles', 'Muebles'], { nombre: 'maria  perez gomez', dependencia: 'IE SAN JOSE', documento: '43123456' }, '2024-10-02');
+    const { contexto, pagina } = await sesionDe(browser, 'rector');
+
+    await pagina.goto('traslados/lotes?estado=pendiente&desde=2024-10-01&hasta=2024-10-02');
+    await filaDeLoteTraslado(pagina, loteMixto).locator('.casilla-lote').check();
+    await filaDeLoteTraslado(pagina, loteMuebles).locator('.casilla-lote').check();
+    await pagina.locator('#botonUnificar').click();
+
+    // Vista previa: quién recibe y los lotes que saldrán, sin cambiar nada todavía.
+    await expect(pagina).toHaveURL(/\/traslados\/lotes\/unificar\?/);
+    await expect(pagina.getByRole('heading', { name: 'Unificar lotes de traslado' })).toBeVisible();
+    await expect(pagina.locator('main')).toContainText('Maria Perez Gomez');
+    await expect(pagina.getByRole('heading', { name: 'Se crearán 2 lotes nuevos' })).toBeVisible();
+    for (const tema of ['light', 'dark']) {
+        await pagina.evaluate((t) => { localStorage.setItem('sigebi-theme', t); }, tema);
+        await pagina.reload();
+        const { violations } = await new AxeBuilder({ page: pagina }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        expect(violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`), tema).toEqual([]);
+    }
+    await pagina.evaluate(() => { localStorage.removeItem('sigebi-theme'); });
+    await pagina.reload();
+    expect(bd(`SELECT GROUP_CONCAT(estado) FROM lotes_reintegro WHERE id IN (${loteMixto}, ${loteMuebles})`)).toBe('pendiente,pendiente');
+
+    await confirmar(pagina, () => pagina.locator('#botonConfirmarUnificar').click());
+    await expect(pagina).toHaveURL(/\/traslados\/lotes\?estado=pendiente$/);
+    await expect(pagina.locator('.alert-success')).toContainText(/2 lotes nuevos, uno por categoría: #\d+ Muebles \(3 bienes\) y #\d+ Tecnología \(1 bien\)\./);
+
+    // Los de origen quedan "unificado"; los nuevos son de traslado, con el receptor del primero y los 4 bienes.
+    expect(bd(`SELECT GROUP_CONCAT(estado) FROM lotes_reintegro WHERE id IN (${loteMixto}, ${loteMuebles})`)).toBe('unificado,unificado');
+    const nuevos = destinosDe([loteMixto, loteMuebles]);
+    expect(nuevos).toHaveLength(2);
+    expect(bd(`SELECT GROUP_CONCAT(DISTINCT CONCAT_WS('|', tipo, estado, recibe_nombre, recibe_dependencia, recibe_documento)) FROM lotes_reintegro WHERE id IN (${nuevos.join(',')})`))
+        .toBe('traslado|pendiente|Maria Perez Gomez|IE San Jose|43123456');
+    expect(bd(`SELECT COUNT(*) FROM movimientos WHERE lote_reintegro_id IN (${nuevos.join(',')}) AND tipo = 'traslado_externo'`), 'ningún bien se pierde').toBe('4');
+    expect(bd(`SELECT GROUP_CONCAT(DISTINCT b.estado) FROM movimientos m JOIN bienes b ON b.id = m.bien_id WHERE m.lote_reintegro_id IN (${nuevos.join(',')})`),
+        'los bienes siguen trasladados').toBe('trasladado');
+
+    // El comprobante del lote nuevo de Muebles: X en TRASLADO y quien recibe.
+    const loteNuevoMuebles = Number(bd(`SELECT m.lote_reintegro_id FROM movimientos m JOIN bienes b ON b.id = m.bien_id
+        JOIN categorias_bienes c ON c.id = b.categoria_id WHERE m.lote_reintegro_id IN (${nuevos.join(',')}) AND c.nombre = 'Muebles' LIMIT 1`));
+    const excel = await contexto.request.get(`traslados/lotes/${loteNuevoMuebles}/formato.xlsx`);
+    expect(excel.status()).toBe(200);
+    const celdas = celdasDelExcel(await excel.body(), ['E6', 'G6', 'A12']);
+    expect([celdas.E6, celdas.G6 ?? '', celdas.A12]).toEqual(['X', '', 'Maria Perez Gomez']);
+
+    // El nuevo dice de dónde salió, con enlaces a los lotes de traslado de origen.
+    await pagina.goto(`traslados/lotes/${loteNuevoMuebles}`);
+    await expect(pagina.getByText(`Formado a partir de los lotes #${loteMixto} y #${loteMuebles}.`)).toBeVisible();
+    await expect(pagina.getByRole('link', { name: `#${loteMixto}` }).first()).toHaveAttribute('href', new RegExp(`/traslados/lotes/${loteMixto}$`));
+    await contexto.close();
+});
+
+test('unificar traslados: otro receptor o un lote de reintegro no se mezclan, y no cambia nada', async ({ browser }) => {
+    const loteMaria = crearLoteDeTraslado(['Muebles'], MARIA);
+    const loteJuan = crearLoteDeTraslado(['Muebles'], { nombre: 'Juan Gomez', dependencia: 'Secretaria de Educacion', documento: '1000200' });
+    const loteReintegro = crearLoteDeReintegro().lote;
+    const { contexto, pagina } = await sesionDe(browser, 'rector');
+
+    await pagina.goto(`traslados/lotes/unificar?lotes[]=${loteMaria}&lotes[]=${loteJuan}`);
+    await expect(pagina).toHaveURL(/\/traslados\/lotes$/);
+    await expect(pagina.locator('.alert-danger').first()).toContainText(`El lote #${loteJuan} va a otro receptor`);
+
+    await pagina.goto(`traslados/lotes/unificar?lotes[]=${loteMaria}&lotes[]=${loteReintegro}`);
+    await expect(pagina.locator('.alert-danger').first()).toContainText(`El lote #${loteReintegro} es de reintegro`);
+
+    // Aunque se envíe el formulario directamente, tampoco cambia nada.
+    const csrf = await pagina.locator('input[name="_csrf"]').first().inputValue();
+    const cuerpo = new URLSearchParams([['_csrf', csrf], ['lotes[]', String(loteMaria)], ['lotes[]', String(loteJuan)]]);
+    await contexto.request.post('traslados/lotes/unificar', { data: cuerpo.toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, maxRedirects: 0 });
+    expect(bd(`SELECT GROUP_CONCAT(estado ORDER BY id) FROM lotes_reintegro WHERE id IN (${loteMaria}, ${loteJuan}, ${loteReintegro})`)).toBe('pendiente,pendiente,pendiente');
+    expect(destinosDe([loteMaria, loteJuan, loteReintegro])).toEqual([]);
+    await contexto.close();
+});
+
+test('separar por categoría un lote de traslado que las mezcla, desde su detalle', async ({ browser }) => {
+    const loteMixto = crearLoteDeTraslado(['Muebles', 'Tecnolog'], MARIA);
+    const { contexto, pagina } = await sesionDe(browser, 'rector');
+
+    await pagina.goto(`traslados/lotes/${loteMixto}`);
+    await pagina.getByRole('link', { name: 'Separar por categoría' }).click();
+    await expect(pagina.getByRole('heading', { name: `Separar el lote #${loteMixto} por categoría` })).toBeVisible();
+    await confirmar(pagina, () => pagina.locator('#botonConfirmarUnificar').click());
+    await expect(pagina.locator('.alert-success')).toContainText('2 lotes nuevos, uno por categoría');
+
+    const nuevos = destinosDe([loteMixto]);
+    expect(nuevos).toHaveLength(2);
+    expect(bd(`SELECT GROUP_CONCAT(DISTINCT CONCAT_WS('|', tipo, recibe_nombre)) FROM lotes_reintegro WHERE id IN (${nuevos.join(',')})`)).toBe('traslado|Maria Perez Gomez');
+    expect(bd(`SELECT estado FROM lotes_reintegro WHERE id = ${loteMixto}`)).toBe('unificado');
+    await contexto.close();
+});

@@ -58,6 +58,17 @@ final class TrasladosTest extends TestCase
         TrasladoService::receptorValido(['documento' => str_repeat('9', TrasladoService::LARGO_DOCUMENTO + 1)] + $receptor);
     }
 
+    public function testSoloSeUnificanLotesDelMismoReceptor(): void
+    {
+        $maria = ['nombre' => 'María Pérez Gómez', 'dependencia' => 'I.E. San José', 'documento' => '43123456'];
+
+        self::assertTrue(\App\Services\LoteReintegroService::mismoReceptor($maria,
+            ['nombre' => '  maría   pérez gómez ', 'dependencia' => 'I.E. SAN JOSÉ', 'documento' => '43123456']), 'mayúsculas y espacios de más no cuentan');
+        self::assertFalse(\App\Services\LoteReintegroService::mismoReceptor($maria, ['documento' => '43123457'] + $maria), 'otro documento');
+        self::assertFalse(\App\Services\LoteReintegroService::mismoReceptor($maria, ['dependencia' => 'Secretaría de Educación'] + $maria), 'otra dependencia');
+        self::assertFalse(\App\Services\LoteReintegroService::mismoReceptor($maria, ['nombre' => 'Juan Gómez'] + $maria), 'otra persona');
+    }
+
     public function testElRenglonDeLaPlacaTomaElEstadoDeLaUltimaSalida(): void
     {
         self::assertSame('trasladado', RenglonDePlaca::estadoQueCorresponde('activo', 0, 10, false, 'trasladado'), 'se trasladaron todas');
