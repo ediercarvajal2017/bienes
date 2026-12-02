@@ -11,6 +11,9 @@ $estado = (string) $lote['estado'];
 // /traslados/lotes y su estado 'reintegrado' se lee «Entregado».
 $esTraslado = ($lote['tipo'] ?? 'reintegro') === 'traslado';
 $base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
+// Un lote de origen o de destino puede ser de otro tipo (un lote de reintegro que pasó a traslado).
+$urlDeLote = static fn (array $otro): string => Url::to((($otro['tipo'] ?? 'reintegro') === 'traslado' ? '/traslados/lotes/' : '/reintegros/lotes/') . (int) $otro['id']);
+$viejo ??= [];
 ?>
 <?php ob_start(); ?>
 <?= ui('boton', ['texto' => 'Volver', 'icono' => 'volver', 'tamano' => 'sm', 'url' => Url::to($base)]) ?>
@@ -69,6 +72,22 @@ $base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
                 </a>
             </div>
         <?php endif; ?>
+        <?php if (!$esTraslado && $puedeReabrir): ?>
+            <?php // Se registró como reintegro, pero los bienes van a otra entidad (LoteReintegroService::pasarATraslado). ?>
+            <details class="mt-2 pt-2 border-top" id="pasarATraslado"<?= $viejo !== [] ? ' open' : '' ?>>
+                <summary>¿Estos bienes van a otra entidad y no a la Alcaldía? Pasar el lote a traslado</summary>
+                <div class="d-flex align-items-center gap-1 mt-2 mb-2">
+                    <span class="small">Escribe quién recibe. El lote conserva su número y su fecha; sus bienes quedan «Trasladados» y el comprobante sale con la X en TRASLADO.</span>
+                    <?= \App\Helpers\AyudaCampo::boton('lote_pasar_a_traslado') ?>
+                </div>
+                <form method="post" action="<?= Url::to('/reintegros/lotes/' . (int) $lote['id'] . '/pasar-a-traslado') ?>"
+                      data-confirmar="¿Pasar el lote #<?= (int) $lote['id'] ?> a traslado? <?= count($bienes) === 1 ? 'Su bien quedará «Trasladado»' : 'Sus ' . count($bienes) . ' bienes quedarán «Trasladados»' ?> a quien recibe y el comprobante saldrá con la X en TRASLADO.">
+                    <?= Csrf::field() ?>
+                    <?php \App\Core\View::render('partials/campos_receptor', ['viejo' => $viejo]); ?>
+                    <button type="submit" class="btn btn-sm btn-outline-secondary"><?= icono('traslado', 'me-1') ?>Pasar a traslado</button>
+                </form>
+            </details>
+        <?php endif; ?>
     </div>
 <?php elseif ($estado === 'reintegrado'): ?>
     <div class="estado-lote estado-lote-reintegrado contenedor-md">
@@ -78,6 +97,9 @@ $base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
         <?php if ($puedeReabrir): ?>
             <details class="mt-2">
                 <summary class="small">¿Se marcó por error? Reabrir el lote</summary>
+                <?php if (!$esTraslado): ?>
+                    <div class="small text-muted mt-1">Si en realidad fue un traslado a otra entidad, reábrelo y luego usa «Pasar a traslado».</div>
+                <?php endif; ?>
                 <form method="post" action="<?= Url::to($base . '/' . (int) $lote['id'] . '/reabrir') ?>" class="row g-2 align-items-end mt-1"
                       data-confirmar="¿Reabrir el lote #<?= (int) $lote['id'] ?>? Volverá a quedar pendiente.">
                     <?= Csrf::field() ?>
@@ -96,7 +118,7 @@ $base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
     <div class="estado-lote estado-lote-unificado contenedor-md">
         <strong>Unificado</strong><?php if (!empty($lote['unificado_en'])): ?> el <span class="mono"><?= $e(substr((string) $lote['unificado_en'], 0, 10)) ?></span><?php endif; ?><?php if (!empty($lote['unificado_por_nombre'])): ?> por <?= $e($lote['unificado_por_nombre']) ?><?php endif; ?>:
         sus bienes pasaron a lotes nuevos, uno por categoría:
-        <?php foreach ($destinos as $i => $destino): ?><?= $i > 0 ? ', ' : ' ' ?><a href="<?= Url::to($base . '/' . (int) $destino['id']) ?>" class="fw-semibold">#<?= (int) $destino['id'] ?></a> <?= $e($destino['categorias'] ?? '') ?> (<?= $e(LoteReintegro::ESTADOS[$destino['estado']] ?? $destino['estado']) ?>)<?php endforeach; ?>.
+        <?php foreach ($destinos as $i => $destino): ?><?= $i > 0 ? ', ' : ' ' ?><a href="<?= $urlDeLote($destino) ?>" class="fw-semibold">#<?= (int) $destino['id'] ?></a> <?= $e($destino['categorias'] ?? '') ?> (<?= $e(LoteReintegro::ESTADOS[$destino['estado']] ?? $destino['estado']) ?>)<?php endforeach; ?>.
     </div>
 <?php endif; ?>
 
@@ -104,7 +126,7 @@ $base = $esTraslado ? '/traslados/lotes' : '/reintegros/lotes';
     <p class="small text-muted contenedor-md">
         <?= icono('agrupar', 'me-1') ?>Formado a partir de
         <?= count($origenes) === 1 ? 'el lote' : 'los lotes' ?>
-        <?php foreach ($origenes as $i => $origen): ?><?= $i > 0 ? ($i === count($origenes) - 1 ? ' y ' : ', ') : '' ?><a href="<?= Url::to($base . '/' . (int) $origen['id']) ?>">#<?= (int) $origen['id'] ?></a><?php endforeach; ?>.
+        <?php foreach ($origenes as $i => $origen): ?><?= $i > 0 ? ($i === count($origenes) - 1 ? ' y ' : ', ') : '' ?><a href="<?= $urlDeLote($origen) ?>">#<?= (int) $origen['id'] ?></a><?php endforeach; ?>.
     </p>
 <?php endif; ?>
 

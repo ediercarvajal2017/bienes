@@ -704,6 +704,26 @@ final class Bien
     public const ESTADOS_FUERA_DE_CIRCULACION = ['reintegrado', 'trasladado', 'dado_de_baja'];
 
     /**
+     * Corrige la salida de bienes reintegrados que en realidad se trasladaron a otra entidad
+     * (su lote de reintegro pasó a traslado: LoteReintegroService::pasarATraslado). No es una
+     * transición del ciclo de vida, por eso no está en TRANSICIONES. Solo toca los que siguen
+     * «Reintegrado»; devuelve cuántos cambió.
+     *
+     * @param list<int> $ids
+     */
+    public static function reintegradosATrasladados(array $ids): int
+    {
+        if ($ids === []) {
+            return 0;
+        }
+        $marcadores = implode(', ', array_fill(0, count($ids), '?'));
+        $stmt = Database::connection()->prepare("UPDATE bienes SET estado = 'trasladado' WHERE id IN ({$marcadores}) AND estado = 'reintegrado'");
+        $stmt->execute($ids);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * Cambia el estado del bien solo si la transición está permitida (TRANSICIONES). La
      * condición va en el propio UPDATE, así que dos peticiones simultáneas no pueden
      * aplicar dos transiciones incompatibles. Lanza DomainException si no se permite.

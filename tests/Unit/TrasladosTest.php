@@ -63,6 +63,12 @@ final class TrasladosTest extends TestCase
         self::assertSame('trasladado', RenglonDePlaca::estadoQueCorresponde('activo', 0, 10, false, 'trasladado'), 'se trasladaron todas');
         self::assertSame('activo', RenglonDePlaca::estadoQueCorresponde('trasladado', 1, 9, false), 'se reactivó una: vuelve a Activo');
         self::assertSame('trasladado', RenglonDePlaca::estadoQueCorresponde('trasladado', 1, 9, true), 'lo trasladó el usuario aparte');
+
+        // Un lote de reintegro que pasa a traslado: el renglón que ya había salido con sus unidades lo sigue.
+        self::assertSame('trasladado', RenglonDePlaca::estadoQueCorresponde('reintegrado', 0, 10, false, 'trasladado'));
+        self::assertSame('reintegrado', RenglonDePlaca::estadoQueCorresponde('trasladado', 0, 10, false, 'reintegrado'));
+        self::assertSame('reintegrado', RenglonDePlaca::estadoQueCorresponde('reintegrado', 0, 10, true, 'trasladado'), 'reintegrado aparte: no cambia solo');
+        self::assertSame('reintegrado', RenglonDePlaca::estadoQueCorresponde('reintegrado', 0, 0, false, 'trasladado'), 'sin salidas de sus unidades: no cambia');
     }
 
     public function testComprobanteDeTrasladoMarcaTrasladoYQuienRecibe(): void

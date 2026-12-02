@@ -99,7 +99,119 @@ test('trasladar dos bienes: quedan Trasladados, con su lote y el comprobante mar
     await expect(pagina.locator(`tr[data-url$="/traslados/lotes/${lote}"]`)).toContainText('Entregado');
     await pagina.goto('reintegros/lotes?estado=todos');
     await expect(pagina.locator(`tr[data-url$="/lotes/${lote}"]`)).toHaveCount(0);
-    expect((await contexto.request.get(`reintegros/lotes/${lote}`)).status(), 'un lote de traslado no se abre como de reintegro').toBe(404);
+    // Con la URL de reintegro (p. ej. un enlace guardado) se lleva a la del traslado.
+    const conUrlVieja = await contexto.request.get(`reintegros/lotes/${lote}`, { maxRedirects: 0 });
+    expect(conUrlVieja.status(), 'un lote de traslado no se abre como de reintegro').toBe(302);
+    expect(conUrlVieja.headers().location).toMatch(new RegExp(`/traslados/lotes/${lote}$`));
+    await contexto.close();
+});
+
+/** Un lote de reintegro sin entregar con 3 unidades de una placa (todas) y un bien suelto, como lo deja MIA (por SQL). */
+function crearLoteDeReintegro(estado = 'pendiente') {
+    const d = datos();
+    const placa = `PWPT${Date.now()}${++contador}`;
+    const categoria = `(SELECT id FROM categorias_bienes WHERE institucion_id = ${d.instituciones.A} AND nombre = 'Muebles' LIMIT 1)`;
+    const unidades = Array.from({ length: 3 }, (_, i) => `(${d.instituciones.A}, '${placa}-00${i + 1}', 'SILLAS DE PRUEBA', '${placa}',
+        ${categoria}, '2024-01-15', 100000, 'reintegrado', UUID(), ${d.usuarios.superusuario.id})`).join(',');
+    bd(`INSERT INTO bienes (institucion_id, codigo_identificacion, descripcion, lote, categoria_id, fecha_ingreso, valor, estado, qr_token, created_by)
+        VALUES (${d.instituciones.A}, '${placa}', '0 SILLAS DE PRUEBA', NULL, ${categoria}, '2024-01-10', 0, 'reintegrado', UUID(), ${d.usuarios.superusuario.id}),
+               (${d.instituciones.A}, '${placa}-PC', 'COMPUTADOR DE PRUEBA', NULL, ${categoria}, '2024-01-10', 900000, 'reintegrado', UUID(), ${d.usuarios.superusuario.id}),
+        ${unidades};
+        INSERT INTO lotes_reintegro (institucion_id, fecha, estado, reintegrado_fecha, registrado_por)
+        VALUES (${d.instituciones.A}, '2026-11-20', '${estado}', ${estado === 'reintegrado' ? "'2026-11-25'" : 'NULL'}, ${d.usuarios.superusuario.id});
+        SET @lote := LAST_INSERT_ID();
+        INSERT INTO movimientos (bien_id, tipo, lote_reintegro_id, fecha, responsable_id, espacio_origen_id, destino_texto)
+        SELECT id, 'reintegro', @lote, '2026-11-20', ${d.usuarios.superusuario.id}, ${d.espacios.aulaA}, 'Bodega de reintegro'
+          FROM bienes WHERE lote = '${placa}' OR codigo_identificacion = '${placa}-PC';`);
+    const lote = Number(bd(`SELECT MAX(lote_reintegro_id) FROM movimientos m JOIN bienes b ON b.id = m.bien_id WHERE b.codigo_identificacion = '${placa}-PC'`));
+    return { placa, lote };
+}
+
+const resumenDelLote = (lote) => bd(`SELECT CONCAT_WS('|', tipo, estado, COALESCE(recibe_nombre, '-'), (SELECT GROUP_CONCAT(DISTINCT m.tipo) FROM movimientos m WHERE m.lote_reintegro_id = l.id),
+    (SELECT GROUP_CONCAT(DISTINCT b.estado) FROM movimientos m JOIN bienes b ON b.id = m.bien_id WHERE m.lote_reintegro_id = l.id)) FROM lotes_reintegro l WHERE id = ${lote}`);
+
+test('un lote de reintegro sin entregar pasa a traslado: mismo número, bienes Trasladados y comprobante en TRASLADO', async ({ browser }) => {
+    const { placa, lote } = crearLoteDeReintegro();
+    expect(resumenDelLote(lote)).toBe('reintegro|pendiente|-|reintegro|reintegrado');
+
+    // El secretario no ve la opción y, aunque envíe el formulario, no puede.
+    const secretario = await sesionDe(browser, 'secretario');
+    await secretario.pagina.goto(`reintegros/lotes/${lote}`);
+    await expect(secretario.pagina.getByText('Pasar el lote a traslado')).toHaveCount(0);
+    const token = await secretario.pagina.locator('input[name="_csrf"]').first().inputValue();
+    const intento = await secretario.contexto.request.post(`reintegros/lotes/${lote}/pasar-a-traslado`, {
+        form: { _csrf: token, recibe_nombre: 'X', recibe_dependencia: 'Y', recibe_documento: '1' }, maxRedirects: 0 });
+    expect(intento.status()).toBe(403);
+    await secretario.contexto.close();
+
+    const { contexto, pagina } = await sesionDe(browser, 'rector');
+
+    // Sin quién recibe (petición directa, sin el navegador): no cambia nada y el campo queda marcado.
+    await pagina.goto(`reintegros/lotes/${lote}`);
+    const csrf = await pagina.locator('#pasarATraslado input[name="_csrf"]').inputValue();
+    await contexto.request.post(`reintegros/lotes/${lote}/pasar-a-traslado`, {
+        form: { _csrf: csrf, recibe_nombre: '', recibe_dependencia: 'I.E. San José', recibe_documento: '43123456' }, maxRedirects: 0 });
+    expect(resumenDelLote(lote), 'sin quién recibe no cambia nada').toBe('reintegro|pendiente|-|reintegro|reintegrado');
+    await pagina.goto(`reintegros/lotes/${lote}`);
+    await expect(pagina.locator('.avisos-pagina .alert-danger, .alert-danger').first()).toContainText('No se pasó el lote a traslado');
+    await expect(pagina.locator('#pasarATraslado')).toHaveAttribute('open', '');
+    await expect(pagina.locator('#campoRecibeDependencia'), 'conserva lo escrito').toHaveValue('I.E. San José');
+
+    // La caja abierta se lee bien en modo claro y oscuro.
+    for (const tema of ['light', 'dark']) {
+        await pagina.evaluate((t) => { localStorage.setItem('sigebi-theme', t); }, tema);
+        await pagina.goto(`reintegros/lotes/${lote}`);
+        await pagina.locator('#pasarATraslado summary').click();
+        const { violations } = await new AxeBuilder({ page: pagina }).include('#pasarATraslado').withTags(['wcag2a', 'wcag2aa']).analyze();
+        expect(violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`), tema).toEqual([]);
+    }
+    await pagina.evaluate(() => { localStorage.removeItem('sigebi-theme'); });
+
+    // Con quién recibe: el lote pasa a traslado en un solo paso.
+    await pagina.goto(`reintegros/lotes/${lote}`);
+    await pagina.locator('#pasarATraslado summary').click();
+    await escribirReceptor(pagina);
+    await confirmar(pagina, () => pagina.getByRole('button', { name: 'Pasar a traslado' }).click());
+    await expect(pagina).toHaveURL(new RegExp(`/traslados/lotes/${lote}$`));
+    await expect(pagina.locator('.alert-success')).toContainText(`El lote #${lote} pasó a traslado.`);
+    await expect(pagina.locator('.alert-success')).toContainText('Sus 4 bienes quedaron «Trasladados» a I.E. San José — María Pérez Gómez');
+    await expect(pagina.getByRole('heading', { name: `Lote de traslado #${lote}` })).toBeVisible();
+
+    expect(resumenDelLote(lote)).toBe('traslado|pendiente|María Pérez Gómez|traslado_externo|trasladado');
+    expect(bd(`SELECT GROUP_CONCAT(DISTINCT destino_texto) FROM movimientos WHERE lote_reintegro_id = ${lote}`)).toBe('I.E. San José — María Pérez Gómez');
+    expect(bd(`SELECT CONCAT_WS('|', fecha, estado) FROM lotes_reintegro WHERE id = ${lote}`), 'conserva su fecha').toBe('2026-11-20|pendiente');
+    expect(bd(`SELECT estado FROM bienes WHERE codigo_identificacion = '${placa}' AND lote IS NULL`), 'el renglón de la placa también').toBe('trasladado');
+    expect(bd(`SELECT COUNT(*) FROM auditoria WHERE accion = 'pasar_a_traslado' AND ((entidad = 'lote_reintegro' AND entidad_id = ${lote})
+        OR (entidad = 'bien' AND entidad_id IN (SELECT bien_id FROM movimientos WHERE lote_reintegro_id = ${lote})))`), 'el lote y sus 4 bienes').toBe('5');
+
+    // El comprobante sale con la X en TRASLADO y quien recibe.
+    const excel = await contexto.request.get(`traslados/lotes/${lote}/formato.xlsx`);
+    expect(excel.status()).toBe(200);
+    const celdas = celdasDelExcel(await excel.body(), ['E6', 'G6', 'A12', 'H12']);
+    expect([celdas.E6, celdas.G6 ?? '', celdas.A12, String(celdas.H12)]).toEqual(['X', '', 'María Pérez Gómez', '43123456']);
+
+    // El enlace viejo lleva al lote de traslado; ya no se puede pasar otra vez.
+    await pagina.goto(`reintegros/lotes/${lote}`);
+    await expect(pagina).toHaveURL(new RegExp(`/traslados/lotes/${lote}$`));
+    await expect(pagina.getByText('Pasar el lote a traslado')).toHaveCount(0);
+    await contexto.close();
+});
+
+test('un lote de reintegro ya entregado no pasa a traslado: primero se reabre', async ({ browser }) => {
+    const { lote } = crearLoteDeReintegro('reintegrado');
+    const { contexto, pagina } = await sesionDe(browser, 'rector');
+
+    await pagina.goto(`reintegros/lotes/${lote}`);
+    await expect(pagina.getByText('Pasar el lote a traslado')).toHaveCount(0);
+    await pagina.getByText('¿Se marcó por error? Reabrir el lote').click();
+    await expect(pagina.locator('main')).toContainText('Si en realidad fue un traslado a otra entidad, reábrelo y luego usa «Pasar a traslado».');
+
+    const csrf = await pagina.locator('input[name="_csrf"]').first().inputValue();
+    await contexto.request.post(`reintegros/lotes/${lote}/pasar-a-traslado`, {
+        form: { _csrf: csrf, recibe_nombre: 'María Pérez Gómez', recibe_dependencia: 'I.E. San José', recibe_documento: '43123456' }, maxRedirects: 0 });
+    expect(resumenDelLote(lote), 'el lote entregado no cambia').toBe('reintegro|reintegrado|-|reintegro|reintegrado');
+    await pagina.goto(`reintegros/lotes/${lote}`);
+    await expect(pagina.locator('.alert-danger').first()).toContainText('ya se entregó a la Alcaldía como reintegro');
     await contexto.close();
 });
 

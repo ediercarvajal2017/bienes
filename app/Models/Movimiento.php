@@ -63,6 +63,20 @@ final class Movimiento
     }
 
     /**
+     * Los reintegros de un lote pasan a traslado a otra entidad, con el destino nuevo
+     * («I.E. San José — María Pérez»). Devuelve cuántos cambió.
+     */
+    public static function reintegrosDelLoteATraslado(int $loteId, string $destino): int
+    {
+        $stmt = Database::connection()->prepare(
+            "UPDATE movimientos SET tipo = 'traslado_externo', destino_texto = ? WHERE lote_reintegro_id = ? AND tipo = 'reintegro'"
+        );
+        $stmt->execute([$destino, $loteId]);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * Reintegros ya registrados pero que todavía no fueron agrupados en ningún lote
      * (candidatos para la pantalla "Generar lote de reintegro"). Igual que en
      * historialReintegros(): si un bien se reintegró, se volvió a asignar y se reintegró

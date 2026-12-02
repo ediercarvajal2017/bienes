@@ -42,6 +42,8 @@ const EXCEPCIONES = {
     // corrección del rector (como reactivar un bien), aunque el secretario reintegre.
     'POST /reintegros/lotes/{id}/reabrir': (p, rol) => rol === 'rector' || rol === 'superusuario',
     'POST /traslados/lotes/{id}/reabrir': (p, rol) => rol === 'rector' || rol === 'superusuario',
+    // LoteReintegroController::pasarATraslado: corregir el tipo de un lote es del rector, como reabrirlo.
+    'POST /reintegros/lotes/{id}/pasar-a-traslado': (p, rol) => rol === 'rector' || rol === 'superusuario',
 };
 
 // Rutas que no se prueban aquí (motivo al lado).

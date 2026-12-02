@@ -323,7 +323,7 @@ final class LoteReintegro
     public static function origenesDe(int $loteId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT l.id, l.fecha FROM lotes_reintegro_unificaciones u
+            'SELECT l.id, l.fecha, l.tipo FROM lotes_reintegro_unificaciones u
              JOIN lotes_reintegro l ON l.id = u.lote_origen_id
              WHERE u.lote_destino_id = ? ORDER BY l.id'
         );
@@ -336,7 +336,7 @@ final class LoteReintegro
     public static function destinosDe(int $loteId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT l.id, l.fecha, l.estado,
+            'SELECT l.id, l.fecha, l.estado, l.tipo,
                     (SELECT GROUP_CONCAT(DISTINCT COALESCE(c.nombre, ?) ORDER BY c.nombre SEPARATOR ", ")
                        FROM movimientos m JOIN bienes b ON b.id = m.bien_id
                        LEFT JOIN categorias_bienes c ON c.id = b.categoria_id
@@ -538,6 +538,58 @@ final class LoteReintegro
         }
 
         return ['retirado_de' => array_keys($retirado), 'eliminados' => $eliminados];
+    }
+
+    /**
+     * Las salidas de un lote con lo que hace falta para pasarlo a traslado: el bien, su estado
+     * y si ese movimiento es todavía su última salida (si se reactivó o volvió a salir, no).
+     *
+     * @return list<array{movimiento_id: int, bien_id: int, destino_texto: ?string, institucion_id: int, codigo_identificacion: string,
+     *     lote: ?string, estado: string, categoria_nombre: ?string, es_ultima_salida: int}>
+     */
+    public static function salidasDelLote(int $loteId): array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT m.id AS movimiento_id, m.bien_id, m.destino_texto, b.institucion_id, b.codigo_identificacion, b.lote, b.estado,
+                    c.nombre AS categoria_nombre,
+                    m.id = (SELECT MAX(m2.id) FROM movimientos m2 WHERE m2.bien_id = m.bien_id AND m2.tipo IN ("reintegro", "traslado_externo")) AS es_ultima_salida
+             FROM movimientos m
+             JOIN bienes b ON b.id = m.bien_id
+             LEFT JOIN categorias_bienes c ON c.id = b.categoria_id
+             WHERE m.lote_reintegro_id = ? AND m.tipo = "reintegro"
+             ORDER BY b.codigo_identificacion, m.id
+             FOR UPDATE'
+        );
+        $stmt->execute([$loteId]);
+
+        return array_values(array_map(static fn (array $f): array => [
+            'movimiento_id' => (int) $f['movimiento_id'],
+            'bien_id' => (int) $f['bien_id'],
+            'destino_texto' => $f['destino_texto'] !== null ? (string) $f['destino_texto'] : null,
+            'institucion_id' => (int) $f['institucion_id'],
+            'codigo_identificacion' => (string) $f['codigo_identificacion'],
+            'lote' => $f['lote'] !== null && $f['lote'] !== '' ? (string) $f['lote'] : null,
+            'estado' => (string) $f['estado'],
+            'categoria_nombre' => $f['categoria_nombre'] !== null ? (string) $f['categoria_nombre'] : null,
+            'es_ultima_salida' => (int) $f['es_ultima_salida'],
+        ], $stmt->fetchAll()));
+    }
+
+    /**
+     * Un lote de reintegro PENDIENTE pasa a lote de traslado, con quien recibe. Devuelve 1 si
+     * lo cambió (el llamador lo compara: otro usuario pudo cambiarlo al mismo tiempo).
+     *
+     * @param array{nombre: string, dependencia: string, documento: string} $receptor
+     */
+    public static function cambiarATraslado(int $id, array $receptor): int
+    {
+        $stmt = Database::connection()->prepare(
+            "UPDATE lotes_reintegro SET tipo = 'traslado', recibe_nombre = ?, recibe_dependencia = ?, recibe_documento = ?
+             WHERE id = ? AND tipo = 'reintegro' AND estado = 'pendiente'"
+        );
+        $stmt->execute([$receptor['nombre'], $receptor['dependencia'], $receptor['documento'], $id]);
+
+        return $stmt->rowCount();
     }
 
     public static function bienesDe(int $loteId): array

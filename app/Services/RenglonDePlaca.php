@@ -129,6 +129,8 @@ final class RenglonDePlaca
      *    reintegro propio), vuelve a Activo (se reactivó una unidad o volvió a su categoría);
      *  - no queda ninguna y alguna se reintegró o se trasladó a otra entidad: el estado de la
      *    última salida ($estadoSalida: Reintegrado o Trasladado);
+     *  - no queda ninguna y el renglón ya había salido con ellas: el de la última salida (si un
+     *    lote de reintegro pasa a traslado, el renglón pasa de Reintegrado a Trasladado);
      *  - no queda ninguna y ninguna se reintegró (todas pasaron a "Sin cartera"): no cambia
      *    (se revisa a mano: database/correcciones/renglon_placa_en_cero.php lo lista).
      * Un renglón que el usuario reintegró aparte (con su propio movimiento, antes de v1.2.31)
@@ -140,6 +142,9 @@ final class RenglonDePlaca
             return in_array($estadoActual, Bien::ESTADOS_SALIDA, true) && !$reintegroPropio ? 'activo' : $estadoActual;
         }
         if (in_array($estadoActual, Bien::ESTADOS_REINTEGRABLES, true) && $reintegradas > 0) {
+            return $estadoSalida;
+        }
+        if (in_array($estadoActual, Bien::ESTADOS_SALIDA, true) && $reintegradas > 0 && !$reintegroPropio) {
             return $estadoSalida;
         }
 

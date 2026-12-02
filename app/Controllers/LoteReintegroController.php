@@ -135,7 +135,45 @@ final class LoteReintegroController
             'origenes' => LoteReintegro::origenesDe((int) $id),
             'destinos' => LoteReintegro::destinosDe((int) $id),
             'puedeReabrir' => self::puedeReabrir(),
+            // Lo que se había escrito en «Pasar a traslado» si volvió con un error.
+            'viejo' => Session::pullOld(),
         ]);
+    }
+
+    /**
+     * «Pasar a traslado»: un lote de reintegro pendiente que en realidad es un traslado a
+     * otra entidad (LoteReintegroService::pasarATraslado). Es una corrección, así que la
+     * hacen el rector o el superusuario, como reabrir un lote.
+     */
+    public function pasarATraslado(string $id): void
+    {
+        if (!self::puedeReabrir()) {
+            http_response_code(403);
+            View::render('errors/403');
+            exit;
+        }
+
+        $request = new Request();
+        $volverA = '/reintegros/lotes/' . (int) $id;
+        $receptor = ['nombre' => (string) $request->input('recibe_nombre'), 'dependencia' => (string) $request->input('recibe_dependencia'),
+            'documento' => (string) $request->input('recibe_documento')];
+        $viejo = ['recibe_nombre' => $receptor['nombre'], 'recibe_dependencia' => $receptor['dependencia'], 'recibe_documento' => $receptor['documento']];
+        Csrf::verificarORedirigir($request, $volverA, $viejo);
+
+        try {
+            $resultado = LoteReintegroService::pasarATraslado((int) $id, $receptor);
+        } catch (\Throwable $e) {
+            Aviso::enviar(Aviso::desdeExcepcion($e, 'No se pasó el lote a traslado', 'Revisa quién recibe y vuelve a intentarlo.'));
+            Session::flashOld($viejo);
+            header('Location: ' . Url::to($volverA));
+            exit;
+        }
+
+        $cuantos = $resultado['bienes'] === 1 ? 'Su bien quedó «Trasladado»' : "Sus {$resultado['bienes']} bienes quedaron «Trasladados»";
+        Aviso::enviar(Aviso::exito("El lote #{$id} pasó a traslado.",
+            "{$cuantos} a {$resultado['destino']}. Descarga el comprobante: ahora sale con la X en TRASLADO y quien recibe. Cuando entregues los bienes, márcalo como entregado."));
+        header('Location: ' . Url::to('/traslados/lotes/' . (int) $id));
+        exit;
     }
 
     /**
@@ -370,8 +408,15 @@ final class LoteReintegroController
         }
 
         // Un lote de traslado se abre bajo /traslados/lotes y uno de reintegro bajo
-        // /reintegros/lotes: con la URL del otro tipo, no existe.
+        // /reintegros/lotes. Con la URL del otro tipo (p. ej. un enlace guardado de un lote de
+        // reintegro que pasó a traslado), al consultarlo se lleva a la suya.
         if (($lote['tipo'] ?? 'reintegro') !== $this->tipo) {
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+                $ruta = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+                $sufijo = str_ends_with($ruta, '/formato.xlsx') ? '/formato.xlsx' : '';
+                header('Location: ' . Url::to((($lote['tipo'] ?? 'reintegro') === 'traslado' ? '/traslados/lotes/' : '/reintegros/lotes/') . (int) $lote['id'] . $sufijo));
+                exit;
+            }
             http_response_code(404);
             View::render('errors/404');
             exit;
