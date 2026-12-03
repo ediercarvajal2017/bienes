@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { datos, bd, comoRol, sinSesion } from './helpers/datos.js';
+import { datos, bd, comoRol, sinSesion, sesion } from './helpers/datos.js';
 
 /**
  * Ayuda emergente de los campos (App\Helpers\AyudaCampo y assets/js/ayuda-campo.js): el
@@ -8,7 +8,7 @@ import { datos, bd, comoRol, sinSesion } from './helpers/datos.js';
  * detallada con el cursor, con el teclado (Tab / Escape) y con un toque en el celular. El
  * formulario ya no muestra textos sueltos debajo de los campos.
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const ayudaDe = (page, titulo) => page.getByRole('button', { name: `Ayuda: ${titulo}`, exact: true });
 const globoDe = async (page, boton) => page.locator(`#${await boton.getAttribute('aria-controls')}`);

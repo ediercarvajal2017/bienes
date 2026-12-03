@@ -13,7 +13,8 @@
 #
 # Uso (Git Bash, en la carpeta del proyecto, con los cambios ya en commits):
 #     ./publicar.sh "Qué cambia en esta versión"
-#     ./publicar.sh "…" --completo           (incluye las pruebas de navegador, ~6 min)
+#     ./publicar.sh "…" --completo           (incluye todas las pruebas de navegador, en 4 grupos
+#                                            aislados que corren a la vez: tests/herramientas/correr-en-paralelo.mjs)
 #     ./publicar.sh "…" --con-migraciones    (aplica las migraciones mostradas antes)
 #     ./publicar.sh "…" --menor              (versión con novedades importantes: 1.1.19 -> 1.2.0)
 # =====================================================================================
@@ -51,8 +52,13 @@ echo "  PHPStan: sin errores"
 "$PHP" vendor/bin/phpunit > /tmp/phpunit-publicar.txt 2>&1 || { tail -20 /tmp/phpunit-publicar.txt; echo "PHPUnit falló: no se publica."; exit 1; }
 echo "  PHPUnit: $(grep -oE 'OK \([^)]*\)' /tmp/phpunit-publicar.txt)"
 if [ "$COMPLETO" = 1 ]; then
-    PW_CANAL=msedge npx playwright test --reporter=dot > /tmp/pw-publicar.txt 2>&1 || { tail -30 /tmp/pw-publicar.txt; echo "Playwright falló: no se publica."; exit 1; }
-    echo "  Playwright: $(grep -oE '[0-9]+ passed' /tmp/pw-publicar.txt)"
+    # Toda la suite, repartida en grupos aislados (base, servidor y carpetas propias) que corren
+    # a la vez. Una prueba que falla se repite una vez: si pasa, se informa como inestable.
+    PW_CANAL=msedge node tests/herramientas/correr-en-paralelo.mjs > /tmp/pw-publicar.txt 2>&1 || { tail -40 /tmp/pw-publicar.txt; echo "Playwright falló: no se publica."; exit 1; }
+    echo "  Playwright: $(grep -E '^Total:' /tmp/pw-publicar.txt | sed 's/^Total: //')"
+    if grep -q '^Inestables' /tmp/pw-publicar.txt; then
+        sed -n '/^Inestables/,/^Fallaron/p' /tmp/pw-publicar.txt | grep -v '^Fallaron' | sed 's/^/  /'
+    fi
 fi
 
 # --- 2. Migraciones pendientes en producción ---

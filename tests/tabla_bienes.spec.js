@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd } from './helpers/datos.js';
+import { datos, bd, sesion } from './helpers/datos.js';
 
 /**
  * Tabla de Bienes como una planilla (ui('tabla', ['navegable' => true]), tabla-navegable.js):
@@ -7,7 +7,7 @@ import { datos, bd } from './helpers/datos.js';
  * compacta y la celda del cursor se recuerda al recargar. En el celular siguen las tarjetas.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json', viewport: { width: 1280, height: 800 } });
+test.use({ storageState: sesion('rector'), viewport: { width: 1280, height: 800 } });
 
 /** n bienes de prueba con el mismo prefijo: buscándolo, la tabla trae solo esos (2 páginas de 10). */
 function crearBienes(prefijo, n) {

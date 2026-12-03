@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PHP_BIN } from '../playwright.config.js';
-import { datos, bd, comoRol } from './helpers/datos.js';
+import { datos, bd, comoRol, sesion } from './helpers/datos.js';
 
 /**
  * Verificar un lote en la cartera de la Alcaldía (CarteraController::verificacion,
@@ -15,7 +15,7 @@ import { datos, bd, comoRol } from './helpers/datos.js';
  * Los bienes y los lotes se crean por SQL; la cartera se registra como lo haría el usuario.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 let contador = 0;
 

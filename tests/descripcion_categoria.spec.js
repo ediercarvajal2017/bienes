@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd } from './helpers/datos.js';
+import { datos, bd, sesion } from './helpers/datos.js';
 import { seleccionarTomSelect } from './helpers/tomSelect.js';
 import { aceptarConfirmaciones } from './helpers/confirmacion.js';
 
@@ -9,7 +9,7 @@ import { aceptarConfirmaciones } from './helpers/confirmacion.js';
  * al crear, al editar, al cambiar de categoría y en el alta masiva. Sin categoría, no se toca.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const descripcionDe = (id) => bd(`SELECT descripcion FROM bienes WHERE id = ${id}`);
 

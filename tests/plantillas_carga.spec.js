@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PHP_BIN } from '../playwright.config.js';
-import { datos, bd } from './helpers/datos.js';
+import { datos, bd, sesion } from './helpers/datos.js';
 import { confirmar } from './helpers/confirmacion.js';
 
 /**
@@ -14,7 +14,7 @@ import { confirmar } from './helpers/confirmacion.js';
  * desplegables con lo que hay en MIA; y llenadas tal como se descargan, se cargan bien.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const php = (codigo, ...args) => execFileSync(PHP_BIN, ['-r', `require 'vendor/autoload.php'; ${codigo}`, ...args], { encoding: 'utf8' });
 

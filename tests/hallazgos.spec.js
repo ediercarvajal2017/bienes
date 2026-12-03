@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
 import { confirmar } from './helpers/confirmacion.js';
+import { sesion } from './helpers/datos.js';
 
 /**
  * Reportar un "hallazgo" (bien físico sin código/QR encontrado durante una jornada de
@@ -17,7 +18,7 @@ async function cerrarJornadaActivaSiExiste(page) {
     await confirmar(page, () => page.getByRole('button', { name: 'Cerrar jornada' }).click());
 }
 
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('reportar un hallazgo durante una jornada y descartarlo', async ({ page }) => {
     await cerrarJornadaActivaSiExiste(page);

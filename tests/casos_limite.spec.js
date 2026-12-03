@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
+import { seleccionarPrimeraOpcionTomSelect, elegirInstitucionEnLaPagina } from './helpers/tomSelect.js';
+import { sesion } from './helpers/datos.js';
 
 /**
  * Casos límite y regresiones puntuales encontradas en una auditoría de bugs
  * (2026-08-17): cada prueba de este archivo existe porque ya se rompió una vez.
  */
 
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('bienes: un valor de más de 10 dígitos se rechaza en el campo correcto', async ({ page }) => {
     await page.goto('bienes/crear');
@@ -44,8 +45,8 @@ test('bienes: registrar el mismo código dos veces casi al mismo tiempo no da un
     // mensaje de siempre.
     const codigo = `PW-TEST-RACE-${Date.now()}`;
 
-    const ctx1 = await browser.newContext({ storageState: 'playwright/.auth/superusuario.json' });
-    const ctx2 = await browser.newContext({ storageState: 'playwright/.auth/superusuario.json' });
+    const ctx1 = await browser.newContext({ storageState: sesion('superusuario') });
+    const ctx2 = await browser.newContext({ storageState: sesion('superusuario') });
     const page1 = await ctx1.newPage();
     const page2 = await ctx2.newPage();
 
@@ -83,10 +84,7 @@ test('bienes: el checkbox "Imprimir QR" de alta masiva agrega el lote a la Bodeg
 
     await page.goto('bienes/qr-masivo');
     if (await page.locator('#selectorInstitucion').count() > 0) {
-        await Promise.all([
-            page.waitForURL(/institucion=\d+/),
-            seleccionarPrimeraOpcionTomSelect(page, 'selectorInstitucion'),
-        ]);
+        await elegirInstitucionEnLaPagina(page);
     }
     await page.getByRole('link', { name: /Bodega de impresión/ }).click();
     await expect(page.locator('tr', { hasText: lote + '-001' })).toBeVisible();

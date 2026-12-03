@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { comoRol } from './helpers/datos.js';
+import { comoRol, sesion } from './helpers/datos.js';
 
 /**
  * "Asignar bienes" y "Reintegrar bienes" viven en Bienes > Acciones; ya no están
  * en el menú lateral (Operación diaria), donde se repetían.
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 test('asignar y reintegrar en lote se abren desde Acciones, no desde el menú lateral', async ({ page }) => {
     await page.goto('bienes');

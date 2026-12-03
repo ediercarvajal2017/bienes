@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, comoRol, bd } from './helpers/datos.js';
+import { datos, comoRol, bd, sesion } from './helpers/datos.js';
 import { seleccionarTomSelect } from './helpers/tomSelect.js';
 import { confirmar } from './helpers/confirmacion.js';
 
@@ -9,7 +9,7 @@ import { confirmar } from './helpers/confirmacion.js';
  * terminar se vuelve al listado con la misma búsqueda y página.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 /** Crea directamente en la base un bien y dos espacios propios de esta prueba. */
 function prepararBien(sufijo, { sinCartera = false } = {}) {

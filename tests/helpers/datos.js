@@ -1,7 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { MYSQL_BIN, BD_PRUEBAS } from '../../playwright.config.js';
+import path from 'node:path';
+import { MYSQL_BIN, BD_PRUEBAS, ESTADO, ALMACENAMIENTO, sesion } from '../../playwright.config.js';
+
+export { sesion };
+
+/** Ruta dentro de la carpeta de archivos subidos de esta corrida (storage/pruebas o la del grupo). */
+export function almacenamiento(...partes) {
+    return path.join(ALMACENAMIENTO, ...partes);
+}
 
 /**
  * Ayudantes para las pruebas por rol:
@@ -14,13 +22,13 @@ import { MYSQL_BIN, BD_PRUEBAS } from '../../playwright.config.js';
 let cache = null;
 export function datos() {
     if (!cache) {
-        cache = JSON.parse(fs.readFileSync('playwright/.datos-prueba.json', 'utf8'));
+        cache = JSON.parse(fs.readFileSync(path.join(ESTADO, '.datos-prueba.json'), 'utf8'));
     }
     return cache;
 }
 
 export async function comoRol(browser, rol) {
-    return browser.newContext({ storageState: `playwright/.auth/${rol}.json` });
+    return browser.newContext({ storageState: sesion(rol) });
 }
 
 /** Contexto SIN sesión (browser.newContext() a secas hereda la del proyecto). */

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PHP_BIN } from '../playwright.config.js';
-import { datos, bd } from './helpers/datos.js';
+import { datos, bd, sesion } from './helpers/datos.js';
 import { confirmar } from './helpers/confirmacion.js';
 
 /**
@@ -14,7 +14,7 @@ import { confirmar } from './helpers/confirmacion.js';
  * inválida con su motivo, sin tumbar la carga.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 /** .xlsx de carga masiva (columnas A-H) con las filas dadas; los valores van como texto. */
 function crearExcel(filas) {

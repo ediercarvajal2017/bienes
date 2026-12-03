@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { datos, bd, comoRol } from './helpers/datos.js';
+import { datos, bd, comoRol, sesion, almacenamiento } from './helpers/datos.js';
 
 /**
  * Auditoría, tanda 3:
@@ -12,7 +12,7 @@ import { datos, bd, comoRol } from './helpers/datos.js';
  *  - ninguna pantalla incumple la política de seguridad de contenido.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const avisoCsp = (texto) => /Content Security Policy|Report Only/i.test(texto);
 
@@ -39,7 +39,7 @@ test('la foto del bien usa un enlace firmado que solo vale para su institución'
 
 test('la imagen del QR se genera una vez y queda guardada', async ({ page }) => {
     const token = datos().qr.A;
-    const guardada = path.resolve('storage/pruebas/cache/qr', `${token}.png`);
+    const guardada = almacenamiento('cache/qr', `${token}.png`);
     fs.rmSync(guardada, { force: true });
 
     const primera = await page.request.get(`qr/${token}/imagen`);
@@ -100,7 +100,7 @@ test('ninguna pantalla incumple la política de seguridad de contenido', async (
 test('los avisos de la CSP se guardan en el registro del día (sin extensiones ni datos de la URL)', async ({ request }) => {
     // El registro lleva la fecha de Colombia (APP_TIMEZONE), no la del equipo (GitHub corre en UTC).
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-    const archivo = path.resolve('storage/pruebas/logs', `csp-${hoy}.log`);
+    const archivo = almacenamiento('logs', `csp-${hoy}.log`);
     const antes = fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8') : '';
     const marca = `https://externo.test/prueba-${Date.now()}.js`;
     const aviso = (bloqueado) => ({

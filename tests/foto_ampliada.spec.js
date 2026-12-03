@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { datos } from './helpers/datos.js';
+import { datos, sesion } from './helpers/datos.js';
 
 /**
  * Visor de fotos (assets/js/lightbox.js): tocar la miniatura de un bien abre la foto en
  * grande, también en el celular (donde la tabla de bienes se ve como tarjetas).
  * El bien PA-0001 de la base de pruebas tiene foto (database/seeders/pruebas.php).
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
 
 async function revisarVisor(page, ruta, tocar) {

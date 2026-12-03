@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { datos } from './helpers/datos.js';
+import { datos, sesion } from './helpers/datos.js';
 
 /**
  * Accesibilidad (WCAG 2.1 AA) de cada pantalla, en modo claro y oscuro: contraste de
  * textos, campos con etiqueta, casillas con nombre, roles ARIA bien usados. Falla ante
  * cualquier problema "grave" o "crítico" según axe, con el detalle de dónde está.
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const RUTAS = [
     'dashboard', 'buscar?q=a', 'mi-cuenta', 'manual',

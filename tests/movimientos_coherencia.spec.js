@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd, csrf } from './helpers/datos.js';
+import { datos, bd, csrf, sesion } from './helpers/datos.js';
 
 /**
  * Coherencia del historial: las operaciones en lote siguen las mismas reglas que la ficha
  * del bien, y ningún movimiento acepta fechas futuras.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 // "Hoy" en la hora de Colombia (APP_TIMEZONE, la que usa MIA), no la del equipo: GitHub
 // corre las pruebas en UTC y de 7 p. m. a medianoche allá ya es el día siguiente.

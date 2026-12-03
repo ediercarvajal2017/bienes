@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { seleccionarPrimeraOpcionTomSelect, seleccionarTomSelect } from './helpers/tomSelect.js';
+import { seleccionarTomSelect, elegirInstitucionEnLaPagina } from './helpers/tomSelect.js';
 import { datos, bd, csrf } from './helpers/datos.js';
 import { confirmar } from './helpers/confirmacion.js';
 
@@ -19,10 +19,7 @@ test('el superusuario elige la institución antes de registrar', async ({ page }
     await page.goto('cartera/enviar');
     await expect(page.getByRole('heading', { name: 'Cartera recibida de la Alcaldía' })).toBeVisible();
     await expect(page.getByText('que la institución solicitó por correo')).toBeVisible();
-    await Promise.all([
-        page.waitForURL(/institucion=\d+/),
-        seleccionarPrimeraOpcionTomSelect(page, 'selectorInstitucion'),
-    ]);
+    await elegirInstitucionEnLaPagina(page);
     await expect(page.locator('select[name="funcionario_id"]')).toHaveCount(1);
 });
 

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
+import { sesion } from './helpers/datos.js';
 
 /**
  * La búsqueda manual por código (para cuando no hay cámara a mano) es la alternativa
@@ -7,7 +8,7 @@ import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
  * alcance de esta suite. Para un superusuario, tanto index() como buscar() miran el
  * filtro de institución del encabezado, no su institución de sesión.
  */
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('buscar un bien por código desde /escanear', async ({ page }) => {
     // El filtro de institución del encabezado es una sesión compartida con el resto de

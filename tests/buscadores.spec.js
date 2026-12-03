@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { sesion } from './helpers/datos.js';
 
 /**
  * Comportamiento común de los buscadores (public/assets/js/buscador-vivo.js): la búsqueda
@@ -7,7 +8,7 @@ import { test, expect } from '@playwright/test';
  */
 
 // Con la rectora: el superusuario, en varias pantallas, primero debe elegir una institución.
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const LISTADOS = ['/bienes', '/asignaciones', '/reintegros', '/usuarios', '/espacios', '/cargas-masivas', '/bienes/qr-masivo'];
 

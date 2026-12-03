@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { datos, comoRol, bd, csrf } from './helpers/datos.js';
+import { datos, comoRol, bd, csrf, sesion } from './helpers/datos.js';
 
 // Crea y consulta datos directamente en la base de pruebas.
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
@@ -11,7 +11,7 @@ test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pr
  * navegador en español, los avisos que no se pierden ni se repiten, lo que no aparece en la
  * ficha y las búsquedas vacías que explican. Todo con el verde MIA.
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 const codigoDe = (bienId) => bd(`SELECT codigo_identificacion FROM bienes WHERE id = ${bienId}`);

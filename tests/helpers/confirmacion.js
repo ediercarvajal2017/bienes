@@ -13,6 +13,10 @@ const BOTON_ACEPTAR = '#modalConfirmar[open] [data-confirmar-aceptar]';
  *   await confirmar(page, () => fila.getByRole('button', { name: 'Eliminar' }).click());
  */
 export async function confirmar(page, accion) {
+    // La confirmación la pone el JavaScript de la página (confirmar.js): si el clic llega antes
+    // de que termine de cargar (pasa con el equipo cargado), el formulario se envía sin
+    // preguntar y la prueba no ve la confirmación. Se espera a que la página esté lista.
+    await page.waitForLoadState('load');
     let nativo = false;
     const alDialogo = (dialogo) => {
         nativo = true;
@@ -37,6 +41,7 @@ export async function aceptarConfirmaciones(page) {
 
 /** Responde "Cancelar" a la próxima confirmación del modal. */
 export async function cancelarConfirmacion(page, accion) {
+    await page.waitForLoadState('load');
     await accion();
     await page.locator('#modalConfirmar[open] [data-confirmar-cancelar]').click();
 }

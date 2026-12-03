@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { datos } from './helpers/datos.js';
+import { datos, sesion } from './helpers/datos.js';
 
 /**
  * Capturas de referencia de la interfaz (estandarización visual, docs/guia-estilo-ui.md):
@@ -33,7 +33,7 @@ for (const tema of ['light', 'dark']) {
                 }
                 await contexto.close();
             };
-            await tomar('playwright/.auth/rector.json', pantallas());
+            await tomar(sesion('rector'), pantallas());
             await tomar(null, [['login', 'login']]);
         });
     }

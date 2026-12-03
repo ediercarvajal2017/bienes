@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { seleccionarPrimeraOpcionTomSelect } from './tomSelect.js';
+import { elegirInstitucionEnLaPagina } from './tomSelect.js';
 import { confirmar } from './confirmacion.js';
 
 /**
@@ -17,10 +17,7 @@ export async function recorrerVentanaUnica(page, { ruta, archivo, llenar }) {
     const textoEditado = `${texto}-editado`;
 
     await page.goto(ruta);
-    await Promise.all([
-        page.waitForURL(/institucion=\d+/),
-        seleccionarPrimeraOpcionTomSelect(page, 'selectorInstitucion'),
-    ]);
+    await elegirInstitucionEnLaPagina(page);
     const ventana = page.url();
     await expect(page.getByRole('link', { name: 'Ver histórico' })).toHaveCount(0);
 
