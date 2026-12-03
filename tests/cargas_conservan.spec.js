@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PHP_BIN } from '../playwright.config.js';
-import { datos, bd } from './helpers/datos.js';
+import { datos, bd, sesion } from './helpers/datos.js';
 import { confirmar } from './helpers/confirmacion.js';
 
 /**
@@ -13,7 +13,7 @@ import { confirmar } from './helpers/confirmacion.js';
  * que no se puede cargar dice por qué.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 /** .xlsx con los títulos y las filas dadas; las celdas vacías quedan vacías de verdad. */
 function crearExcel(titulos, filas) {

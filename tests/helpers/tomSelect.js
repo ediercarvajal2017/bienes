@@ -14,7 +14,21 @@
  * ve y clickea de verdad), que es lo que hace que Tom Select reposicione el input.
  */
 async function abrirControl(page, selectId) {
+    await cerrarMenusAbiertos(page);
     await page.locator(`#${selectId} + .ts-wrapper .ts-control`).click();
+}
+
+/**
+ * Cierra cualquier menú de Tom Select que haya quedado abierto. Con el equipo cargado, Tom
+ * Select a veces vuelve a abrir el menú anterior un instante después de cerrarlo, y ese menú
+ * tapa el control siguiente (el clic le llega a una de sus opciones).
+ */
+async function cerrarMenusAbiertos(page) {
+    const abiertos = page.locator('.ts-dropdown:visible');
+    for (let intento = 1; intento <= 5 && (await abiertos.count()) > 0; intento++) {
+        await page.locator('body').click({ position: { x: 5, y: 5 } });
+        await abiertos.first().waitFor({ state: 'hidden', timeout: 2_000 }).catch(() => {});
+    }
 }
 
 /**
@@ -30,8 +44,49 @@ async function cerrarMenu(page, selectId) {
     // después sobre otro botón a veces no llega a activarlo -algo en el control
     // todavía reacciona a ese primer clic como si fuera el que lo cierra-. Clickear
     // afuera antes deja el control ya sin foco cuando se hace el clic real siguiente.
-    await page.locator('body').click({ position: { x: 5, y: 5 } });
-    await page.locator(`#${selectId}-ts-dropdown`).waitFor({ state: 'hidden' });
+    //
+    // Con el equipo cargado (p. ej. varias corridas en paralelo), el clic afuera puede llegar
+    // mientras Tom Select todavía procesa la opción elegida y el menú se vuelve a abrir un
+    // instante después: se repite el clic afuera, como haría una persona, hasta que el menú
+    // quede cerrado de verdad (se comprueba que siga cerrado un momento después).
+    const menu = page.locator(`#${selectId}-ts-dropdown`);
+    for (let intento = 1; intento <= 5; intento++) {
+        await page.locator('body').click({ position: { x: 5, y: 5 } });
+        try {
+            await menu.waitFor({ state: 'hidden', timeout: 2_000 });
+        } catch {
+            continue; // sigue abierto: otro clic afuera
+        }
+        await page.waitForTimeout(300);
+        if (await menu.isHidden()) {
+            return;
+        }
+    }
+    // Último recurso: cerrarlo con la propia API de Tom Select.
+    await page.evaluate((id) => {
+        const control = document.getElementById(id)?.tomselect;
+        control?.blur();
+        control?.close();
+    }, selectId);
+    await menu.waitFor({ state: 'hidden' });
+}
+
+/**
+ * El superusuario elige la institución en una pantalla que la pide (#selectorInstitucion):
+ * la página navega a ?institucion=N. El filtro del encabezado vive en la SESIÓN, y otra
+ * prueba pudo dejar una institución elegida: la pantalla ya viene con ella y elegir la misma
+ * no navega. Por eso, si ya hay una elegida, primero se vuelve a «Ver todas las instituciones».
+ */
+export async function elegirInstitucionEnLaPagina(page) {
+    if ((await page.locator('#selectorInstitucion').inputValue()) !== '') {
+        const token = await page.locator('input[name="_csrf"]').first().inputValue();
+        await page.request.post('filtro-institucion', { form: { _csrf: token, institucion_id: '0' }, maxRedirects: 0 });
+        await page.goto(page.url().split('?')[0]);
+    }
+    await Promise.all([
+        page.waitForURL(/institucion=\d+/),
+        seleccionarPrimeraOpcionTomSelect(page, 'selectorInstitucion'),
+    ]);
 }
 
 export async function seleccionarTomSelect(page, selectId, textoBusqueda) {

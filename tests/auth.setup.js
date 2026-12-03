@@ -1,8 +1,9 @@
 import { test as setup, expect } from '@playwright/test';
-import { datos } from './helpers/datos.js';
+import { datos, sesion } from './helpers/datos.js';
 
 /**
- * Inicia sesión UNA vez por rol y guarda las cookies en playwright/.auth/<rol>.json
+ * Inicia sesión UNA vez por rol y guarda las cookies en playwright/.auth/<rol>.json (o en la
+ * carpeta del grupo, al correr en paralelo)
  * (superusuario, rector, secretario, docente y rector_b, de database/seeders/pruebas.php).
  * El proyecto "authenticated" usa la del superusuario; las pruebas por rol abren un
  * contexto con la sesión que necesitan (ver tests/helpers/datos.js → comoRol).
@@ -21,6 +22,6 @@ for (const rol of ROLES) {
         await page.getByRole('button', { name: 'Ingresar' }).click();
         await expect(page).toHaveURL(/\/dashboard/);
 
-        await page.context().storageState({ path: `playwright/.auth/${rol}.json` });
+        await page.context().storageState({ path: sesion(rol) });
     });
 }

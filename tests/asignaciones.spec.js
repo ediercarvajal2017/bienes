@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
+import { seleccionarPrimeraOpcionTomSelect, elegirInstitucionEnLaPagina } from './helpers/tomSelect.js';
 import { confirmar } from './helpers/confirmacion.js';
 
 /**
@@ -21,10 +21,7 @@ test('asignar un bien desde la selección masiva de /asignaciones', async ({ pag
     await page.goto('bienes');
 
     await page.goto('asignaciones');
-    await Promise.all([
-        page.waitForURL(/institucion=\d+/),
-        seleccionarPrimeraOpcionTomSelect(page, 'selectorInstitucion'),
-    ]);
+    await elegirInstitucionEnLaPagina(page);
 
     await page.locator('#buscador').fill(codigoBien);
     await page.locator('#buscador').press('Enter'); // busca al terminar de escribir

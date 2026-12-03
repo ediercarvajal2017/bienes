@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { sesion } from './helpers/datos.js';
 
 /**
  * /manual (la "Guía rápida" en pantalla) nunca tuvo un test propio. El usuario de
  * pruebas es superusuario, que no tiene guía propia (solo docente/rector/secretario
  * la tienen) -- cubre justamente esa rama de repliegue a la guía de Docente.
  */
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('la guía rápida del superusuario es propia (ya no la del docente)', async ({ page }) => {
     await page.goto('manual');

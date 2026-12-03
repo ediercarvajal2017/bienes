@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sesion } from './helpers/datos.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const foto = path.join(__dirname, 'fixtures', 'foto_busqueda.jpg');
@@ -10,7 +11,7 @@ const foto = path.join(__dirname, 'fixtures', 'foto_busqueda.jpg');
  * Avisos que arma el navegador (v1.2.38): búsqueda por foto, escáner y Reintegrar. Siguen la
  * misma regla que los del servidor: qué pasó, por qué y qué hacer, con el diseño de MIA.
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 /**
  * Buscar por foto sin el modelo real (pesado, por CDN): un modelo de mentira que entrega una

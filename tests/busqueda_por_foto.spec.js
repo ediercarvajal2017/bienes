@@ -2,12 +2,13 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
+import { sesion } from './helpers/datos.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fotoFixture = path.join(__dirname, 'fixtures', 'foto_busqueda.jpg');
 const CODIGO = 'PW-TEST-BUSQFOTO-001';
 
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('busca un bien por su foto y lo encuentra por parecido', async ({ page }) => {
     // El reconocimiento (cargar el modelo, calcular la huella de la imagen) ocurre en

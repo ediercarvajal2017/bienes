@@ -10,6 +10,10 @@
 /playwright-report/
 /test-results/
 /playwright/.auth/
+# Corrida en paralelo (tests/herramientas/correr-en-paralelo.mjs): estado de cada grupo y
+# lo que tardó cada archivo la última vez (para repartirlos parejo).
+/playwright/grupo-*/
+/playwright/duraciones.json
 
 # Archivos subidos por los usuarios (fotos, PDFs, Excel de cargas masivas) y logs
 /storage/uploads/*
@@ -52,5 +56,6 @@ Thumbs.db
 
 # Suite de pruebas: archivos subidos y datos generados en cada corrida
 /storage/pruebas/
+/storage/pruebas-*/
 /storage/demo/
 /playwright/.datos-prueba.json

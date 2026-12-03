@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { sesion } from './helpers/datos.js';
 
 /**
  * Es la pantalla de aterrizaje de todo usuario tras iniciar sesión y no tenía ningún
@@ -7,7 +8,7 @@ import { test, expect } from '@playwright/test';
  * pasos" no rompa; esta prueba cubre el saludo, la cuadrícula de accesos y que sus
  * enlaces de verdad lleven a la pantalla correcta.
  */
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('el panel principal carga con el saludo y accesos funcionales', async ({ page }) => {
     await page.goto('dashboard');

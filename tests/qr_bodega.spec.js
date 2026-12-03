@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd } from './helpers/datos.js';
+import { datos, bd, sesion } from './helpers/datos.js';
 import { confirmar } from './helpers/confirmacion.js';
 
 /**
@@ -7,7 +7,7 @@ import { confirmar } from './helpers/confirmacion.js';
  * por pegar" → (confirmar pegados) → sale de la bodega.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 /** Crea un bien pedido para imprimir; `impresoAntes` simula una impresión vieja. */
 function bienSolicitado(sufijo, { impresoAntes = false, institucion = datos().instituciones.A } = {}) {

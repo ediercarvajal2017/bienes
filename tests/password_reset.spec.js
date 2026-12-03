@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
 import { confirmar } from './helpers/confirmacion.js';
+import { sesion } from './helpers/datos.js';
 
 /**
  * PasswordController es el flujo de autenticación más sensible después del login
@@ -11,7 +12,7 @@ import { confirmar } from './helpers/confirmacion.js';
  * un token inválido nunca muestre el formulario de nueva contraseña, y el flujo
  * completo de "¿Cuál es mi correo?" (que no depende de correo saliente).
  */
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('recuperación de contraseña y de correo', async ({ page }) => {
     const sufijo = Date.now();

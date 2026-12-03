@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd, comoRol } from './helpers/datos.js';
+import { datos, bd, comoRol, sesion } from './helpers/datos.js';
 
 /**
  * Menú de navegación renovado (partials/menu_definicion.php, menu_lateral.php,
@@ -7,7 +7,7 @@ import { datos, bd, comoRol } from './helpers/datos.js';
  * contadores de pendientes, modo compacto recordado y barra inferior en el celular.
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 const opcion = (page, ruta) => page.locator(`#sidebar a.menu-opcion[href$="${ruta}"]`);
 

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd, comoRol, csrf } from './helpers/datos.js';
+import { datos, bd, comoRol, csrf, sesion } from './helpers/datos.js';
 
 /**
  * Notas rápidas (NotaController y public/assets/js/notas.js): ícono de la barra superior,
@@ -138,7 +138,7 @@ test('valida el token, el largo, el color y el máximo de notas', async ({ brows
 
 test('en el celular el ícono está en la barra superior y el panel ocupa toda la pantalla', async ({ browser }) => {
     const contexto = await browser.newContext({
-        storageState: 'playwright/.auth/docente.json',
+        storageState: sesion('docente'),
         viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true,
     });
     const pagina = await contexto.newPage();

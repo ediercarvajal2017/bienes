@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { sesion } from './helpers/datos.js';
 
 /**
  * Guía visual interna (/manual/ui, solo superusuario) y modal de confirmación propio
  * (partials/ui/modal_confirmar.php, assets/js/confirmar.js), que reemplaza al confirm()
  * del navegador.
  */
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('la guía muestra los tokens, los íconos y los componentes', async ({ page }) => {
     await page.goto('manual/ui');

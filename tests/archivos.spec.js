@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, comoRol } from './helpers/datos.js';
+import { datos, comoRol, sesion } from './helpers/datos.js';
 
 /**
  * ArchivoController sirve lo subido a storage/ (fuera del webroot) con una lista
@@ -7,7 +7,7 @@ import { datos, comoRol } from './helpers/datos.js';
  * path traversal. Usa la foto del bien "silla" de la institución A que crea
  * database/seeders/pruebas.php.
  */
-test.use({ storageState: 'playwright/.auth/superusuario.json' });
+test.use({ storageState: sesion('superusuario') });
 
 test('archivos: sirve una foto real y rechaza carpeta/nombre inválidos', async ({ page, browser }) => {
     const foto = datos().fotos.silla;

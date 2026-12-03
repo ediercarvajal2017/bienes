@@ -24,6 +24,11 @@ export const PHP_BIN = process.env.PHP_BIN || (esWindows ? 'C:/xampp/php/php.exe
 export const MYSQL_BIN = process.env.MYSQL_BIN || (esWindows ? 'C:/xampp/mysql/bin/mysql.exe' : 'mysql');
 export const BD_PRUEBAS = process.env.TEST_DB_DATABASE || 'sigebi_test';
 export const MODO_REMOTO = Boolean(process.env.TEST_BASE_URL);
+// Carpetas de la corrida: las sesiones guardadas y los datos de prueba (ESTADO) y los archivos
+// subidos (ALMACENAMIENTO). tests/herramientas/correr-en-paralelo.mjs da a cada grupo las suyas,
+// junto con su base (TEST_DB_DATABASE) y su puerto (TEST_PUERTO).
+export const ESTADO = process.env.PW_ESTADO || 'playwright';
+export const ALMACENAMIENTO = path.resolve(process.env.PW_ALMACENAMIENTO || 'storage/pruebas');
 const PUERTO = Number(process.env.TEST_PUERTO || 8090);
 
 if (!/test/i.test(BD_PRUEBAS) || /prod/i.test(BD_PRUEBAS)) {
@@ -54,10 +59,11 @@ if (MODO_REMOTO) {
 // Llave fija SOLO para la base de pruebas (cifra las claves de la verificación en dos pasos).
 const APP_KEY_PRUEBAS = 'cHJ1ZWJhcy1zaWdlYmktbGxhdmUtZGUtMzItYnl0ZXM=';
 
-const sesion = (rol) => `playwright/.auth/${rol}.json`;
+export const sesion = (rol) => `${ESTADO}/.auth/${rol}.json`;
 
 export default defineConfig({
     testDir: './tests',
+    outputDir: process.env.PW_SALIDA || 'test-results',
     globalSetup: './tests/global-setup.js',
     fullyParallel: false,
     // MIA usa sesiones PHP con el token CSRF en el servidor, y el servidor embebido de
@@ -65,6 +71,10 @@ export default defineConfig({
     workers: 1,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 1 : 0,
+    // Al correr en grupos paralelos (tests/herramientas/correr-en-paralelo.mjs) cada página
+    // tarda más porque el equipo atiende varios navegadores a la vez: más margen de tiempo,
+    // las mismas verificaciones. Solo, se conservan los valores de siempre.
+    ...(process.env.PW_EN_PARALELO ? { timeout: 60_000, expect: { timeout: 10_000 } } : {}),
     reporter: [['list'], ['html', { open: 'never' }]],
 
     use: {
@@ -88,7 +98,7 @@ export default defineConfig({
             APP_KEY: APP_KEY_PRUEBAS,
             APP_DEBUG: '0',
             // Archivos subidos durante las pruebas: aparte de los de desarrollo.
-            STORAGE_PATH: path.resolve('storage/pruebas'),
+            STORAGE_PATH: ALMACENAMIENTO,
             // Revalida la sesión en cada petición (las pruebas de revocación no esperan 60 s).
             SESSION_REVALIDACION_SEGUNDOS: '0',
             // Igual que producción: la base en hora de Colombia (GitHub corre la base en UTC).

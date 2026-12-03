@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { seleccionarTomSelect, seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
+import { seleccionarTomSelect, seleccionarPrimeraOpcionTomSelect, elegirInstitucionEnLaPagina } from './helpers/tomSelect.js';
 import { confirmar } from './helpers/confirmacion.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -47,10 +47,7 @@ test('reintegrar un bien y agruparlo en un lote', async ({ page }) => {
 
     // --- Reintegrar desde /reintegros (selección masiva, no el panel individual) ---
     await page.goto('reintegros');
-    await Promise.all([
-        page.waitForURL(/institucion=\d+/),
-        seleccionarPrimeraOpcionTomSelect(page, 'selectorInstitucion'),
-    ]);
+    await elegirInstitucionEnLaPagina(page);
 
     await page.locator('#buscador').fill(codigoBien);
     await page.locator('#buscador').press('Enter'); // busca al terminar de escribir

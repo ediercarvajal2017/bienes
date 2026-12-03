@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd, csrf, sinSesion } from './helpers/datos.js';
+import { datos, bd, csrf, sinSesion, sesion } from './helpers/datos.js';
 
 // Crea y consulta datos directamente en la base de pruebas.
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
@@ -9,7 +9,7 @@ test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pr
  * y qué hacer — inicio de sesión, categorías, espacios, cargas masivas, escaneo y las páginas
  * de error. El formato y el diseño los cubre tests/avisos.spec.js.
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 
 test('el inicio de sesión fallido guía hacia «¿Olvidaste tu contraseña?»', async ({ browser }) => {
     const contexto = await sinSesion(browser);

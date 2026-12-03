@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos, bd } from './helpers/datos.js';
+import { datos, bd, sesion } from './helpers/datos.js';
 
 /**
  * Mejoras de la prueba de velocidad del 2026-11-24:
@@ -8,7 +8,7 @@ import { datos, bd } from './helpers/datos.js';
  *  - el CSV de la cartera se escribe directamente (antes armaba un libro de Excel completo);
  *  - cada respuesta de PHP lleva el encabezado Server-Timing (arranque, base, sesión, total).
  */
-test.use({ storageState: 'playwright/.auth/rector.json' });
+test.use({ storageState: sesion('rector') });
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
 
 test('el resultado de una carga grande va por páginas y se filtra por estado', async ({ page }) => {

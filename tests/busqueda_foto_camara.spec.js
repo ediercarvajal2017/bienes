@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { datos } from './helpers/datos.js';
+import { datos, sesion } from './helpers/datos.js';
 
 /**
  * "Buscar por foto" usa el mismo componente de foto que los formularios
@@ -9,7 +9,7 @@ import { datos } from './helpers/datos.js';
  */
 test.beforeEach(() => test.skip(datos().remoto === true, 'Necesita la base de pruebas local'));
 test.use({
-    storageState: 'playwright/.auth/rector.json',
+    storageState: sesion('rector'),
     permissions: ['camera'],
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
 });

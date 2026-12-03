@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seleccionarPrimeraOpcionTomSelect } from './helpers/tomSelect.js';
+import { elegirInstitucionEnLaPagina } from './helpers/tomSelect.js';
 import { aceptarConfirmaciones } from './helpers/confirmacion.js';
 
 function filaConValor(page, valor) {
@@ -18,10 +18,7 @@ test('crear, editar, desactivar/activar y eliminar una categoría', async ({ pag
 
     // Como superusuario, las categorías ahora son propias de cada institución — la
     // pantalla exige elegir una antes de mostrar el catálogo (cualquiera real sirve).
-    await Promise.all([
-        page.waitForURL(/institucion=\d+/),
-        seleccionarPrimeraOpcionTomSelect(page, 'selectorInstitucion'),
-    ]);
+    await elegirInstitucionEnLaPagina(page);
 
     await page.locator('form[action$="/categorias"] input[name="nombre"]').fill(nombre);
     await page.locator('form[action$="/categorias"] button[type="submit"]').click();
