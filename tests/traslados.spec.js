@@ -86,8 +86,8 @@ test('trasladar dos bienes: quedan Trasladados, con su lote y el comprobante mar
     // El comprobante: X en TRASLADO (E6), REINTEGRO sin marcar (G6) y quien recibe.
     const excel = await contexto.request.get(`traslados/lotes/${lote}/formato.xlsx`);
     expect(excel.status()).toBe(200);
-    const celdas = celdasDelExcel(await excel.body(), ['E6', 'G6', 'A12', 'D12', 'H12', 'H28']);
-    expect(celdas).toEqual({ E6: 'X', G6: null, A12: 'María Pérez Gómez', D12: 'I.E. San José', H12: '43123456', H28: '43123456' });
+    const celdas = celdasDelExcel(await excel.body(), ['E6', 'G6', 'A12', 'D12', 'H12', 'H30']);
+    expect(celdas).toEqual({ E6: 'X', G6: null, A12: 'María Pérez Gómez', D12: 'I.E. San José', H12: '43123456', H30: '43123456' });
 
     // Se marca como entregado.
     await confirmar(pagina, () => pagina.getByRole('button', { name: 'Marcar como entregado' }).click());

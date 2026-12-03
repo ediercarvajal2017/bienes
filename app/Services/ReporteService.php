@@ -239,6 +239,9 @@ final class ReporteService
      * en bloques de self::REINTEGRO_BIENES_POR_HOJA si no caben en un solo comprobante.
      * "Sin categoría" es solo un resguardo para lotes antiguos: el flujo de reintegro
      * ya exige categoría, así que en lotes nuevos no debería aparecer.
+     *
+     * Cada hoja sale lista para imprimir en carta horizontal a doble cara: la tabla en una
+     * cara y la resolución con el texto legal en la otra (dibujarComprobanteReintegro).
      */
     public static function comprobanteReintegroLote(array $lote, array $bienes, array $rector): Spreadsheet
     {
@@ -371,66 +374,269 @@ final class ReporteService
         return mb_substr($titulo, 0, 31);
     }
 
+    /** Alto de una hoja carta horizontal (pulgadas). El comprobante se imprime en carta, a doble cara. */
+    private const CARTA_ALTO_PULG = 8.5;
+
     /**
-     * Inserta una imagen ajustada a un área de celdas (conservando su proporción,
-     * para no verla deforme), y la centra dentro de esa área si sobra espacio.
+     * Medidas del formato oficial FO-ADMI-009 (archivo de referencia de la Alcaldía revisado
+     * con el usuario el 2026-12-02): márgenes en pulgadas, ancho de las columnas A a K y alto
+     * de cada fila. Si la Alcaldía cambia el formato, se ajusta aquí.
      */
-    private static function insertarImagenAjustada(
-        Worksheet $sheet,
-        string $ruta,
-        string $celda,
-        array $columnas,
-        array $filas,
-        int $anchoNatural,
-        int $altoNatural
-    ): void {
-        if (!is_file($ruta)) {
-            return;
+    private const COMPROBANTE_MARGENES = ['top' => 0.46, 'bottom' => 0.55, 'left' => 0.51, 'right' => 0.71, 'header' => 0.31, 'footer' => 0.31];
+    private const COMPROBANTE_ANCHOS = ['A' => 16.71, 'B' => 11, 'C' => 8, 'D' => 13, 'E' => 13, 'F' => 13, 'G' => 13, 'H' => 11, 'I' => 11, 'J' => 11, 'K' => 11];
+    private const COMPROBANTE_ALTO_FILA = 15.75;
+    private const COMPROBANTE_ALTO_FILA_FIRMAS = 19.5;
+
+    /** Cara 1: la tabla (filas 1 a 32). Cara 2: la resolución (fila 33) y el texto legal (desde la 35). */
+    private const COMPROBANTE_FIN_TABLA = 32;
+    private const COMPROBANTE_FILA_RESOLUCION = 33;
+    private const COMPROBANTE_FILA_TEXTO_LEGAL = 35;
+
+    /** Tamaño del logo en el formato oficial, y tamaño real de la imagen del texto legal (px). */
+    private const COMPROBANTE_LOGO_PX = [154, 58];
+    private const COMPROBANTE_TEXTO_LEGAL_PX = [756, 577];
+
+    /** Caracteres que caben en cada renglón de las observaciones: C23:K23 y los tres de A24:K26. */
+    private const COMPROBANTE_OBSERVACIONES_CABEN = [100, 125, 125, 125];
+
+    /**
+     * Dibuja una hoja del comprobante FO-ADMI-009 igual al formato oficial, lista para
+     * imprimir en carta horizontal a doble cara sin configurar nada:
+     *  - cara 1 (página 1): toda la tabla, a la escala que la deja entera en la hoja;
+     *  - cara 2 (página 2): la resolución y el texto legal, tan grande como quepa sin
+     *    deformarlo.
+     * Cada hoja del libro son exactamente esas dos páginas, así que al imprimir el libro
+     * completo a doble cara cada comprobante queda en una sola hoja de papel.
+     */
+    private static function dibujarComprobanteReintegro(Worksheet $sheet, array $lote, array $bienes, array $rector): void
+    {
+        // Lote de traslado a otra entidad (migración 041): X en TRASLADO y recibe quien se
+        // escribió en el traslado. Lote de reintegro: X en REINTEGRO y recibe la bodega.
+        $esTraslado = ($lote['tipo'] ?? 'reintegro') === 'traslado';
+
+        foreach (self::COMPROBANTE_ANCHOS as $columna => $ancho) {
+            $sheet->getColumnDimension($columna)->setWidth($ancho);
+        }
+        for ($fila = 1; $fila <= 34; $fila++) {
+            $alto = match (true) {
+                $fila === 2, $fila === 3, $fila >= 32 => 15.0,
+                $fila >= 23 => self::COMPROBANTE_ALTO_FILA_FIRMAS, // observaciones y firmas (23 a 31)
+                default => self::COMPROBANTE_ALTO_FILA,
+            };
+            $sheet->getRowDimension($fila)->setRowHeight($alto);
         }
 
-        $anchoDisponible = self::anchoColumnasPx($sheet, $columnas);
-        $altoDisponible = self::altoFilasPx($sheet, $filas);
+        // Encabezado del formato.
+        $sheet->mergeCells('A2:B2')->setCellValue('A2', 'Cód. FO-ADMI-009');
+        $sheet->mergeCells('C2:I2')->setCellValue('C2', 'Formato');
+        $sheet->mergeCells('J2:K4');
+        $sheet->mergeCells('A3:B4')->setCellValue('A3', 'Versión.6');
+        $sheet->mergeCells('C3:I4')->setCellValue('C3', 'FO-ADMI Comprobante traslado y reintegro');
+        $sheet->mergeCells('A5:K5');
 
-        $escala = min($anchoDisponible / $anchoNatural, $altoDisponible / $altoNatural);
-        $ancho = (int) round($anchoNatural * $escala);
-        $alto = (int) round($altoNatural * $escala);
+        // Tipo de comprobante y fecha.
+        $sheet->mergeCells('A6:A7')->setCellValue('A6', 'COMPROBANTE');
+        $sheet->mergeCells('B6:C7');
+        $sheet->mergeCells('D6:D7')->setCellValue('D6', ' TRASLADO');
+        $sheet->mergeCells('E6:E7')->setCellValue('E6', $esTraslado ? 'X' : '');
+        $sheet->mergeCells('F6:F7')->setCellValue('F6', 'REINTEGRO');
+        $sheet->mergeCells('G6:G7')->setCellValue('G6', $esTraslado ? '' : 'X');
+        $sheet->mergeCells('H6:H7')->setCellValue('H6', 'FECHA');
+        $sheet->setCellValue('I6', 'DÍA');
+        $sheet->setCellValue('J6', 'MES');
+        $sheet->setCellValue('K6', 'AÑO');
+        [$anio, $mes, $dia] = array_pad(explode('-', (string) $lote['fecha']), 3, '');
+        $sheet->setCellValue('I7', (int) $dia);
+        $sheet->setCellValue('J7', (int) $mes);
+        $sheet->setCellValue('K7', (int) $anio);
 
-        $dibujo = new Drawing();
-        $dibujo->setPath($ruta);
-        $dibujo->setResizeProportional(false);
-        $dibujo->setCoordinates($celda);
-        $dibujo->setWidth($ancho);
-        $dibujo->setHeight($alto);
-        $dibujo->setOffsetX((int) round(($anchoDisponible - $ancho) / 2));
-        $dibujo->setOffsetY((int) round(($altoDisponible - $alto) / 2));
-        $dibujo->setWorksheet($sheet);
+        // Responsable que entrega: siempre el rector, dato exigido por la Alcaldía.
+        $sheet->mergeCells('A8:C8')->setCellValue('A8', 'RESPONSABLE QUE ENTREGA');
+        $sheet->mergeCells('D8:G8')->setCellValue('D8', 'DEPENDENCIA');
+        $sheet->mergeCells('H8:K8')->setCellValue('H8', 'DOC. DE IDENTIDAD');
+        $sheet->mergeCells('A9:C10')->setCellValueExplicit('A9', trim($rector['nombres'] . ' ' . $rector['apellidos']), DataType::TYPE_STRING);
+        $sheet->mergeCells('D9:G10')->setCellValueExplicit('D9', (string) $lote['institucion_nombre'], DataType::TYPE_STRING);
+        $sheet->mergeCells('H9:K10')->setCellValueExplicit('H9', (string) $rector['documento'], DataType::TYPE_STRING);
+
+        // Responsable que recibe: en un reintegro, la bodega de reintegro (dato fijo que no
+        // depende de la institución); en un traslado, quien se escribió al registrarlo.
+        $recibe = $esTraslado
+            ? [(string) ($lote['recibe_nombre'] ?? ''), (string) ($lote['recibe_dependencia'] ?? ''), (string) ($lote['recibe_documento'] ?? '')]
+            : [self::REINTEGRO_BODEGA_NOMBRE, self::REINTEGRO_BODEGA_DEPENDENCIA, self::REINTEGRO_BODEGA_DOCUMENTO];
+        $sheet->mergeCells('A11:C11')->setCellValue('A11', 'RESPONSABLE QUE RECIBE');
+        $sheet->mergeCells('D11:G11')->setCellValue('D11', 'DEPENDENCIA');
+        $sheet->mergeCells('H11:K11')->setCellValue('H11', 'DOC. DE IDENTIDAD');
+        $sheet->mergeCells('A12:C13')->setCellValueExplicit('A12', $recibe[0], DataType::TYPE_STRING);
+        $sheet->mergeCells('D12:G13')->setCellValueExplicit('D12', $recibe[1], DataType::TYPE_STRING);
+        $sheet->mergeCells('H12:K13')->setCellValueExplicit('H12', $recibe[2], DataType::TYPE_STRING);
+
+        // Bienes: siempre 8 renglones, como el formato impreso, aunque el lote tenga menos.
+        $sheet->mergeCells('A14:B14')->setCellValue('A14', 'PLACA');
+        $sheet->setCellValue('C14', 'CANT.');
+        $sheet->mergeCells('D14:G14')->setCellValue('D14', 'ARTÍCULO');
+        $sheet->mergeCells('H14:K14')->setCellValue('H14', 'MARCA');
+        for ($fila = 15; $fila <= 22; $fila++) {
+            $sheet->mergeCells("A{$fila}:B{$fila}");
+            $sheet->mergeCells("D{$fila}:G{$fila}");
+            $sheet->mergeCells("H{$fila}:K{$fila}");
+        }
+        $fila = 15;
+        foreach (array_slice($bienes, 0, self::REINTEGRO_BIENES_POR_HOJA) as $renglon) {
+            $sheet->setCellValueExplicit("A{$fila}", (string) $renglon['placa'], DataType::TYPE_STRING);
+            $sheet->setCellValue("C{$fila}", (int) $renglon['cantidad']);
+            $sheet->setCellValueExplicit("D{$fila}", (string) $renglon['descripcion'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("H{$fila}", (string) ($renglon['marca'] ?? ''), DataType::TYPE_STRING);
+            $fila++;
+        }
+
+        // Observaciones: la etiqueta, su renglón (C23:K23) y tres renglones más (A24:K26).
+        $observaciones = $esTraslado
+            ? trim(($lote['destino_texto'] ?? '') . (!empty($lote['destino_texto']) && !empty($lote['observaciones']) ? '. ' : '') . ($lote['observaciones'] ?? ''))
+            : trim(($lote['observaciones'] ?? '') . (!empty($lote['destino_texto']) ? ' Destino: ' . $lote['destino_texto'] : ''));
+        $sheet->mergeCells('A23:B23')->setCellValue('A23', 'Observaciones:');
+        $sheet->mergeCells('C23:K23');
+        foreach (['A24:K24', 'A25:K25', 'A26:K26'] as $rango) {
+            $sheet->mergeCells($rango);
+        }
+        foreach (self::renglonesDeObservaciones($observaciones) as $i => $renglon) {
+            $sheet->setCellValueExplicit($i === 0 ? 'C23' : 'A' . (23 + $i), $renglon, DataType::TYPE_STRING);
+        }
+
+        // Firmas.
+        $sheet->mergeCells('A27:C27')->setCellValue('A27', 'RESP. QUE ENTREGA');
+        $sheet->mergeCells('D27:E27')->setCellValue('D27', 'JEFE DEP. ENTREGA');
+        $sheet->setCellValue('F27', 'U. BIENES MUEBLES');
+        $sheet->mergeCells('G27:I27')->setCellValue('G27', 'RESP. QUE RECIBE');
+        $sheet->mergeCells('J27:K27')->setCellValue('J27', 'JEFE. DEP. RECIBE');
+        foreach (['A28:C29', 'D28:E30', 'F28:F30', 'G28:I29', 'J28:K30', 'B30:C30', 'H30:I30', 'A31:K31', 'A32:K32'] as $rango) {
+            $sheet->mergeCells($rango);
+        }
+        $sheet->setCellValue('A30', 'C.C.');
+        $sheet->setCellValueExplicit('B30', (string) $rector['documento'], DataType::TYPE_STRING);
+        $sheet->setCellValue('G30', 'C.C.');
+        if ($esTraslado) {
+            $sheet->setCellValueExplicit('H30', $recibe[2], DataType::TYPE_STRING);
+        }
+
+        // Cara 2: la resolución y el texto legal.
+        $sheet->mergeCells('A' . self::COMPROBANTE_FILA_RESOLUCION . ':K' . self::COMPROBANTE_FILA_RESOLUCION)
+            ->setCellValue('A' . self::COMPROBANTE_FILA_RESOLUCION, self::REINTEGRO_RESOLUCION);
+
+        self::estilosComprobante($sheet);
+        self::paginaComprobante($sheet);
+    }
+
+    /** Estilos del formato oficial: borde medio en toda la tabla, etiquetas grises y en negrita. */
+    private static function estilosComprobante(Worksheet $sheet): void
+    {
+        $centrado = ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER];
+        $sheet->getStyle('A2:K31')->applyFromArray(['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_MEDIUM]]]);
+
+        foreach (['A2:K4', 'A6:K7', 'A14:K14'] as $rango) {
+            $sheet->getStyle($rango)->applyFromArray(['font' => ['bold' => true], 'alignment' => $centrado]);
+        }
+        foreach (['A8:K8', 'A11:K11', 'A27:K27'] as $rango) {
+            $sheet->getStyle($rango)->getFont()->setBold(true);
+        }
+        foreach (['A9:K10', 'A12:K13', 'C15:C22'] as $rango) {
+            $sheet->getStyle($rango)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        }
+        $sheet->getStyle('A23')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        // Relleno gris solo en las etiquetas, nunca donde se escribe un dato.
+        foreach (['A6:A7', 'D6:D7', 'F6:F7', 'H6:H7', 'I6', 'J6', 'K6', 'A8:K8', 'A11:K11', 'A14:K14'] as $rango) {
+            $sheet->getStyle($rango)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('C0C0C0');
+        }
+
+        // Un nombre, una descripción o una observación larga se achica para verse entera,
+        // en vez de quedar cortada por el borde de la celda.
+        foreach (['A9:K10', 'A12:K13', 'A15:K22', 'C23:K23', 'A24:K26', 'A27:K27', 'B30:C30', 'H30:I30'] as $rango) {
+            $sheet->getStyle($rango)->getAlignment()->setShrinkToFit(true);
+        }
+
+        self::insertarImagen($sheet, self::REINTEGRO_LOGO, 'J2', self::COMPROBANTE_LOGO_PX[0], self::COMPROBANTE_LOGO_PX[1], 0, 2);
     }
 
     /**
-     * Inserta una imagen al ancho exacto de un rango de columnas (p. ej. el ancho
-     * completo de la tabla de bienes), conservando su proporción original.
+     * Página carta horizontal con los márgenes del formato oficial, centrada y ajustada a
+     * 1 página de ancho: Excel calcula la escala con la impresora de quien imprime (a 100 %
+     * la tabla mide casi lo mismo que el ancho útil, y cada impresora mide un poco distinto).
+     * El alto queda automático para que se respete el salto de página: la tabla en la cara 1;
+     * la resolución y el texto legal en la cara 2. El texto legal va tan grande como quepa en
+     * esa cara a escala 100 % (con cualquier escala menor cabe igual), sin deformarlo.
      */
-    private static function insertarImagenAlAncho(
-        Worksheet $sheet,
-        string $ruta,
-        string $celda,
-        array $columnas,
-        int $anchoNatural,
-        int $altoNatural
-    ): void {
+    private static function paginaComprobante(Worksheet $sheet): void
+    {
+        $m = self::COMPROBANTE_MARGENES;
+        $margenes = $sheet->getPageMargins();
+        $margenes->setTop($m['top'])->setBottom($m['bottom'])->setLeft($m['left'])->setRight($m['right'])->setHeader($m['header'])->setFooter($m['footer']);
+
+        $sheet->getPageSetup()
+            ->setPaperSize(PageSetup::PAPERSIZE_LETTER)
+            ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
+            ->setFitToWidth(1)
+            ->setFitToHeight(0)
+            ->setHorizontalCentered(true);
+        $sheet->setBreak('A' . self::COMPROBANTE_FIN_TABLA, Worksheet::BREAK_ROW);
+        $sheet->setShowGridlines(false);
+
+        // Texto legal: el alto que queda en la cara 2 debajo de la resolución.
+        $anchoTablaPx = self::anchoColumnasPx($sheet, array_keys(self::COMPROBANTE_ANCHOS));
+        $altoUtilPt = (self::CARTA_ALTO_PULG - $m['top'] - $m['bottom']) * 72;
+        $encimaPt = 0.0;
+        for ($fila = self::COMPROBANTE_FILA_RESOLUCION; $fila < self::COMPROBANTE_FILA_TEXTO_LEGAL; $fila++) {
+            $encimaPt += (float) $sheet->getRowDimension($fila)->getRowHeight();
+        }
+        [$anchoNatural, $altoNatural] = self::COMPROBANTE_TEXTO_LEGAL_PX;
+        $alto = MedidaDibujo::pointsToPixels((int) floor($altoUtilPt - $encimaPt - 6));
+        $ancho = (int) floor($alto * $anchoNatural / $altoNatural);
+        if ($ancho > $anchoTablaPx) {
+            $ancho = $anchoTablaPx;
+            $alto = (int) floor($ancho * $altoNatural / $anchoNatural);
+        }
+        self::insertarImagen($sheet, self::REINTEGRO_TEXTO_LEGAL, 'A' . self::COMPROBANTE_FILA_TEXTO_LEGAL, $ancho, $alto, intdiv($anchoTablaPx - $ancho, 2), 0);
+    }
+
+    /**
+     * Reparte las observaciones en los renglones del formato (C23:K23 y A24:K26), cortando
+     * entre palabras. Lo que no cabe se agrega al último renglón, que se achica para
+     * mostrarlo entero: no se pierde nada.
+     *
+     * @return list<string> de 1 a 4 renglones
+     */
+    public static function renglonesDeObservaciones(string $texto): array
+    {
+        $palabras = preg_split('/\s+/u', trim($texto), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $renglones = [''];
+        $caben = self::COMPROBANTE_OBSERVACIONES_CABEN;
+        foreach ($palabras as $palabra) {
+            $i = count($renglones) - 1;
+            $actual = $renglones[$i];
+            $propuesto = $actual === '' ? $palabra : "{$actual} {$palabra}";
+            if ($actual === '' || mb_strlen($propuesto) <= $caben[$i] || $i === count($caben) - 1) {
+                $renglones[$i] = $propuesto;
+            } else {
+                $renglones[] = $palabra;
+            }
+        }
+
+        return $renglones;
+    }
+
+    /** Inserta una imagen de storage/plantillas con su tamaño y desplazamiento (px), si existe. */
+    private static function insertarImagen(Worksheet $sheet, string $ruta, string $celda, int $ancho, int $alto, int $desplazamientoX, int $desplazamientoY): void
+    {
         if (!is_file($ruta)) {
             return;
         }
-
-        $ancho = self::anchoColumnasPx($sheet, $columnas);
-        $alto = (int) round($altoNatural * ($ancho / $anchoNatural));
-
         $dibujo = new Drawing();
         $dibujo->setPath($ruta);
         $dibujo->setResizeProportional(false);
         $dibujo->setCoordinates($celda);
         $dibujo->setWidth($ancho);
         $dibujo->setHeight($alto);
+        $dibujo->setOffsetX($desplazamientoX);
+        $dibujo->setOffsetY($desplazamientoY);
         $dibujo->setWorksheet($sheet);
     }
 
@@ -443,179 +649,6 @@ final class ReporteService
         }
 
         return $total;
-    }
-
-    private static function altoFilasPx(Worksheet $sheet, array $filas): int
-    {
-        $total = 0;
-        foreach ($filas as $fila) {
-            $total += MedidaDibujo::pointsToPixels($sheet->getRowDimension($fila)->getRowHeight());
-        }
-
-        return $total;
-    }
-
-    private static function dibujarComprobanteReintegro(Worksheet $sheet, array $lote, array $bienes, array $rector): void
-    {
-        // Lote de traslado a otra entidad (migración 041): X en TRASLADO y recibe quien se
-        // escribió en el traslado. Lote de reintegro: X en REINTEGRO y recibe la bodega.
-        $esTraslado = ($lote['tipo'] ?? 'reintegro') === 'traslado';
-        foreach (['A', 'B'] as $columna) {
-            $sheet->getColumnDimension($columna)->setWidth(11);
-        }
-        $sheet->getColumnDimension('C')->setWidth(8);
-        foreach (['D', 'E', 'F', 'G'] as $columna) {
-            $sheet->getColumnDimension($columna)->setWidth(13);
-        }
-        foreach (['H', 'I', 'J', 'K'] as $columna) {
-            $sheet->getColumnDimension($columna)->setWidth(11);
-        }
-        // Alto explícito de las filas del logo (2 a 4): sin esto, PhpSpreadsheet no
-        // reporta un alto de fila (usa -1) y no se puede calcular el área disponible
-        // para ajustar el logo a la celda.
-        $sheet->getRowDimension(2)->setRowHeight(15);
-        $sheet->getRowDimension(3)->setRowHeight(15);
-        $sheet->getRowDimension(4)->setRowHeight(15.75);
-
-        $negrita = ['font' => ['bold' => true]];
-        $centrado = ['alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER]];
-        $bordeFino = ['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN]]];
-        $grisEtiqueta = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'C0C0C0']]];
-
-        $sheet->mergeCells('A2:B2')->setCellValue('A2', 'Cód. FO-ADMI-009');
-        $sheet->mergeCells('C2:I2')->setCellValue('C2', 'Formato');
-        $sheet->mergeCells('J2:K4');
-        $sheet->mergeCells('A3:B4')->setCellValue('A3', 'Versión.6');
-        $sheet->mergeCells('C3:I4')->setCellValue('C3', 'FO-ADMI Comprobante traslado y reintegro');
-        $sheet->mergeCells('A5:K5');
-
-        $sheet->mergeCells('A6:A7')->setCellValue('A6', 'COMPROBANTE');
-        $sheet->mergeCells('B6:C7');
-        $sheet->mergeCells('D6:D7')->setCellValue('D6', ' TRASLADO');
-        $sheet->mergeCells('E6:E7')->setCellValue('E6', $esTraslado ? 'X' : '');
-        $sheet->mergeCells('F6:F7')->setCellValue('F6', 'REINTEGRO');
-        $sheet->mergeCells('G6:G7')->setCellValue('G6', $esTraslado ? '' : 'X');
-        $sheet->mergeCells('H6:H7')->setCellValue('H6', 'FECHA');
-        $sheet->setCellValue('I6', 'DÍA');
-        $sheet->setCellValue('J6', 'MES');
-        $sheet->setCellValue('K6', 'AÑO');
-
-        [$anio, $mes, $dia] = array_pad(explode('-', (string) $lote['fecha']), 3, '');
-        $sheet->setCellValue('I7', (int) $dia);
-        $sheet->setCellValue('J7', (int) $mes);
-        $sheet->setCellValue('K7', (int) $anio);
-
-        // Responsable que entrega: siempre el rector, dato exigido por la Alcaldía.
-        $sheet->mergeCells('A8:C8')->setCellValue('A8', 'RESPONSABLE QUE ENTREGA');
-        $sheet->mergeCells('D8:G8')->setCellValue('D8', 'DEPENDENCIA');
-        $sheet->mergeCells('H8:K8')->setCellValue('H8', 'DOC. DE IDENTIDAD');
-        $sheet->mergeCells('A9:C10')->setCellValue('A9', trim($rector['nombres'] . ' ' . $rector['apellidos']));
-        $sheet->mergeCells('D9:G10')->setCellValue('D9', $lote['institucion_nombre']);
-        $sheet->mergeCells('H9:K10')->setCellValueExplicit('H9', $rector['documento'], DataType::TYPE_STRING);
-
-        // Responsable que recibe: en un reintegro, la bodega de reintegro (dato fijo que no
-        // depende de la institución); en un traslado, quien se escribió al registrarlo.
-        $recibe = $esTraslado
-            ? [(string) ($lote['recibe_nombre'] ?? ''), (string) ($lote['recibe_dependencia'] ?? ''), (string) ($lote['recibe_documento'] ?? '')]
-            : [self::REINTEGRO_BODEGA_NOMBRE, self::REINTEGRO_BODEGA_DEPENDENCIA, self::REINTEGRO_BODEGA_DOCUMENTO];
-        $sheet->mergeCells('A11:C11')->setCellValue('A11', 'RESPONSABLE QUE RECIBE');
-        $sheet->mergeCells('D11:G11')->setCellValue('D11', 'DEPENDENCIA');
-        $sheet->mergeCells('H11:K11')->setCellValue('H11', 'DOC. DE IDENTIDAD');
-        $sheet->mergeCells('A12:C13')->setCellValue('A12', $recibe[0]);
-        $sheet->mergeCells('D12:G13')->setCellValue('D12', $recibe[1]);
-        $sheet->mergeCells('H12:K13')->setCellValueExplicit('H12', $recibe[2], DataType::TYPE_STRING);
-
-        $sheet->mergeCells('A14:B14')->setCellValue('A14', 'PLACA');
-        $sheet->setCellValue('C14', 'CANT.');
-        $sheet->mergeCells('D14:G14')->setCellValue('D14', 'ARTÍCULO');
-        $sheet->mergeCells('H14:K14')->setCellValue('H14', 'MARCA');
-
-        $fila = 15;
-        foreach ($bienes as $renglon) {
-            $sheet->mergeCells("A{$fila}:B{$fila}")->setCellValueExplicit("A{$fila}", $renglon['placa'], DataType::TYPE_STRING);
-            $sheet->setCellValue("C{$fila}", $renglon['cantidad']);
-            $sheet->mergeCells("D{$fila}:G{$fila}")->setCellValue("D{$fila}", $renglon['descripcion']);
-            $sheet->mergeCells("H{$fila}:K{$fila}")->setCellValue("H{$fila}", $renglon['marca'] ?? '');
-            $fila++;
-        }
-        // Filas vacías hasta completar la plantilla (siempre 8 renglones, como el
-        // formato oficial impreso), aunque el lote tenga menos bienes.
-        for (; $fila <= 22; $fila++) {
-            $sheet->mergeCells("A{$fila}:B{$fila}");
-            $sheet->mergeCells("D{$fila}:G{$fila}");
-            $sheet->mergeCells("H{$fila}:K{$fila}");
-        }
-
-        $sheet->setCellValue('A23', 'Observaciones:');
-        $observaciones = $esTraslado
-            ? trim(($lote['destino_texto'] ?? '') . (!empty($lote['destino_texto']) && !empty($lote['observaciones']) ? '. ' : '') . ($lote['observaciones'] ?? ''))
-            : trim(($lote['observaciones'] ?? '') . (!empty($lote['destino_texto']) ? ' Destino: ' . $lote['destino_texto'] : ''));
-        $sheet->mergeCells('B23:K23')->setCellValue('B23', $observaciones);
-        $sheet->mergeCells('A24:K24');
-
-        $sheet->mergeCells('A25:C25')->setCellValue('A25', 'RESP. QUE ENTREGA');
-        $sheet->mergeCells('D25:E25')->setCellValue('D25', 'JEFE DEP. ENTREGA');
-        $sheet->setCellValue('F25', 'U. BIENES MUEBLES');
-        $sheet->mergeCells('G25:I25')->setCellValue('G25', 'RESP. QUE RECIBE');
-        $sheet->mergeCells('J25:K25')->setCellValue('J25', 'JEFE. DEP. RECIBE');
-        $sheet->mergeCells('A26:C27');
-        $sheet->mergeCells('D26:E28');
-        $sheet->mergeCells('F26:F28');
-        $sheet->mergeCells('G26:I27');
-        $sheet->mergeCells('J26:K28');
-        $sheet->setCellValue('A28', 'C.C.');
-        $sheet->mergeCells('B28:C28')->setCellValueExplicit('B28', $rector['documento'], DataType::TYPE_STRING);
-        $sheet->setCellValue('G28', 'C.C.');
-        $sheet->mergeCells('H28:I28');
-        if ($esTraslado) {
-            $sheet->setCellValueExplicit('H28', $recibe[2], DataType::TYPE_STRING);
-        }
-
-        $sheet->mergeCells('A29:K29');
-        $sheet->mergeCells('A30:K30');
-        $sheet->mergeCells('A31:K31')->setCellValue('A31', self::REINTEGRO_RESOLUCION);
-
-        $sheet->getStyle('A2:K4')->applyFromArray($negrita);
-        $sheet->getStyle('A2:K4')->applyFromArray($centrado);
-        $sheet->getStyle('A2:K4')->applyFromArray($bordeFino);
-        $sheet->getStyle('A6:K7')->applyFromArray($negrita);
-        $sheet->getStyle('A6:K7')->applyFromArray($centrado);
-        $sheet->getStyle('A8:K8')->applyFromArray($negrita);
-        $sheet->getStyle('A9:K10')->applyFromArray($centrado);
-        $sheet->getStyle('A11:K11')->applyFromArray($negrita);
-        $sheet->getStyle('A12:K13')->applyFromArray($centrado);
-        $sheet->getStyle('A14:K14')->applyFromArray($negrita);
-        $sheet->getStyle('A14:K14')->applyFromArray($centrado);
-        $sheet->getStyle('C15:C22')->applyFromArray($centrado);
-        $sheet->getStyle('A25:K25')->applyFromArray($negrita);
-        $sheet->getStyle('A6:K22')->applyFromArray($bordeFino);
-
-        // Relleno gris: igual que en el formato original, solo en las etiquetas de
-        // encabezado, nunca en las celdas donde se escribe un dato.
-        foreach (['A6:A7', 'D6:D7', 'F6:F7', 'H6:H7', 'I6', 'J6', 'K6', 'A8:K8', 'A11:K11', 'A14:K14'] as $rango) {
-            $sheet->getStyle($rango)->applyFromArray($grisEtiqueta);
-        }
-
-        self::insertarImagenAjustada($sheet, self::REINTEGRO_LOGO, 'J2', ['J', 'K'], [2, 3, 4], 162, 61);
-        self::insertarImagenAlAncho($sheet, self::REINTEGRO_TEXTO_LEGAL, 'A33', ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'], 832, 364);
-        $sheet->getStyle('A25:K28')->applyFromArray($bordeFino);
-
-        // Página lista para imprimir tal como en el formato original de la Alcaldía,
-        // sin que quien la descargue tenga que configurar nada a mano: horizontal,
-        // tamaño A4 y los mismos márgenes del archivo oficial.
-        $pageSetup = $sheet->getPageSetup();
-        $pageSetup->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
-        $pageSetup->setPaperSize(PageSetup::PAPERSIZE_A4);
-        $pageSetup->setFitToPage(false);
-        $pageSetup->setScale(100);
-
-        $margenes = $sheet->getPageMargins();
-        $margenes->setTop(0.98425196850394);
-        $margenes->setBottom(0.15748031496063);
-        $margenes->setLeft(0.51181102362205);
-        $margenes->setRight(0.70866141732283);
-        $margenes->setHeader(0.31496062992126);
-        $margenes->setFooter(0.31496062992126);
     }
 
     /**

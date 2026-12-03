@@ -91,7 +91,7 @@ final class TrasladosTest extends TestCase
         self::assertSame('María Pérez', $hoja->getCell('A12')->getValue());
         self::assertSame('I.E. San José', $hoja->getCell('D12')->getValue());
         self::assertSame('43123456', $hoja->getCell('H12')->getValue());
-        self::assertSame('43123456', $hoja->getCell('H28')->getValue(), 'la cédula de quien recibe va en su firma');
+        self::assertSame('43123456', $hoja->getCell('H30')->getValue(), 'la cédula de quien recibe va en su firma');
         self::assertSame('PW-1', $hoja->getCell('A15')->getValue());
     }
 
@@ -102,7 +102,7 @@ final class TrasladosTest extends TestCase
         self::assertSame('X', $hoja->getCell('G6')->getValue(), 'X en REINTEGRO');
         self::assertContains($hoja->getCell('E6')->getValue(), [null, '']);
         self::assertSame('BODEGA DE REINTEGRO', $hoja->getCell('A12')->getValue());
-        self::assertContains($hoja->getCell('H28')->getValue(), [null, '']);
+        self::assertContains($hoja->getCell('H30')->getValue(), [null, '']);
     }
 
     /** @return array<string, mixed> */
