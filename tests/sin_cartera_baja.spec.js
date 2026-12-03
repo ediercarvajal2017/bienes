@@ -70,8 +70,13 @@ test('un bien reintegrado no pasa a «Sin cartera» sin reactivarlo; reactivánd
     // Reactivar y pasar a «Sin cartera» en el mismo guardado: sale de su lote, que queda vacío y se elimina.
     await pagina.goto(`bienes/${id}/editar`);
     await confirmar(pagina, () => seleccionarTomSelect(pagina, 'categoriaBien', 'Sin cartera'));
+    // MIA trae el código sugerido de «Sin cartera» por detrás: se espera a que termine antes de
+    // seguir llenando (con la máquina cargada, el motivo se escribía antes y se enviaba vacío).
+    await expect(pagina.locator('#codigoIdentificacion')).toHaveValue(/^\d{10}$/);
     await pagina.selectOption('#accionBien', 'reactivar');
-    await pagina.locator('#accionMotivo').fill('Era una donación, no es de la cartera');
+    const motivo = pagina.locator('#accionMotivo');
+    await motivo.fill('Era una donación, no es de la cartera');
+    await expect(motivo).toHaveValue('Era una donación, no es de la cartera');
     await pagina.getByRole('button', { name: 'Guardar y reactivar' }).click();
     await expect(pagina.locator('.alert-success')).toContainText(`Salió del lote de reintegro #${lote}, que aún no se había entregado.`);
     expect(estadoYCategoria(id)).toBe('activo|Sin cartera');
