@@ -782,6 +782,7 @@ final class AyudaCampo
             'titulo' => 'Lotes de traslado',
             'texto' => "Cada traslado a otra entidad queda en su propio lote, con quien recibe.\n\n"
                 . "**Pendientes:** todavía no se han entregado. Descarga el Excel (FO-ADMI-009, marcado en TRASLADO), entrégalo con los bienes y márcalo como entregado.\n\n"
+                . "**Para imprimir:** el Excel ya viene en carta horizontal. Imprímelo a doble cara (volteo por el borde corto): en una cara sale la tabla y en la otra el texto legal. Si el lote tiene varias hojas (una por categoría o cada 8 bienes), cada comprobante ocupa una hoja de papel.\n\n"
                 . "**Entregados:** ya los recibió quien figura en el comprobante; quedan bloqueados.\n\n"
                 . "**Unificar por categoría:** marca los lotes pendientes que van al mismo receptor y pulsa «Unificar por categoría»; salen lotes nuevos, uno por categoría, cada uno con su comprobante.\n\n"
                 . 'Para comprobar que la Alcaldía los quitó de la cartera del colegio, usa «Verificar un lote» en «Cartera (histórico)».',
@@ -840,6 +841,7 @@ final class AyudaCampo
             'titulo' => 'Lotes de reintegro',
             'texto' => "Cada lote agrupa reintegros de una categoría para entregarlos a la Alcaldía con su comprobante.\n\n"
                 . "**Pendientes:** todavía no se han entregado. Descarga el Excel (FO-ADMI-009), entrégalo con los bienes y márcalo como reintegrado.\n\n"
+                . "**Para imprimir:** el Excel ya viene en carta horizontal. Imprímelo a doble cara (volteo por el borde corto): en una cara sale la tabla y en la otra el texto legal. Si el lote tiene varias hojas (una por categoría o cada 8 bienes), cada comprobante ocupa una hoja de papel.\n\n"
                 . "**Reintegrados:** ya entregados; quedan bloqueados.\n\n"
                 . "**Unificados:** sus bienes pasaron a lotes nuevos.\n\n"
                 . 'Para comprobar que la Alcaldía los descargó de la cartera, usa «Verificar un lote» en «Cartera (histórico)».',
